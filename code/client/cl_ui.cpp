@@ -177,7 +177,6 @@ public:
 
 CLASS_DECLARATION(Listener, DMConsoleHider, NULL) {
     {&UIFloatingWindow::W_ClosePressed, &DMConsoleHider::HideDMConsole},
-    {&W_Deactivated,                    &DMConsoleHider::HideDMConsole},
     {&W_Destroyed,                      &DMConsoleHider::DeadDMConsole},
     {NULL,                              NULL                          }
 };
@@ -316,22 +315,7 @@ UI_DMMessageModesMatch
 */
 static qboolean UI_DMMessageModesMatch(int iMode)
 {
-    qboolean bQuickMessage = qfalse;
-
-    if (iMode && (iMode != 300 || dm_console->GetQuickMessageMode())) {
-        if (iMode < 0) {
-            bQuickMessage = qtrue;
-            iMode         = -iMode;
-        }
-
-        if (dm_console->GetQuickMessageMode() == bQuickMessage) {
-            return dm_console->GetMessageMode() == iMode;
-        } else {
-            return qfalse;
-        }
-    } else {
-        return qtrue;
-    }
+    return dm_console->GetQuickMessageMode() == (iMode < 0) && dm_console->GetMessageMode() == abs(iMode);
 }
 
 /*
@@ -352,10 +336,6 @@ static void UI_SetDMConsoleMode(int iMode)
     if (iMode < 0) {
         bQuickMessage = qtrue;
         iMode         = -iMode;
-    }
-
-    if (iMode == 300) {
-        iMode = dm_console->GetMessageMode();
     }
 
     if (dm_console->GetQuickMessageMode()) {
@@ -383,23 +363,8 @@ static void UI_SetDMConsoleMode(int iMode)
             );
         }
     } else {
-        if (iMode == 100) {
-            dm_console->setTitle(Sys_LV_CL_ConvertString(
-                "Chat Window (Enter to send/close) (all|team|private to change mode) : Messaging to All"
-            ));
-        } else if (iMode == 200) {
-            dm_console->setTitle(Sys_LV_CL_ConvertString(
-                "Chat Window (Enter to send/close) (all|team|private to change mode) : Messaging to Team"
-            ));
-        } else {
-            dm_console->setTitle(
-                va("%s %i",
-                   Sys_LV_CL_ConvertString(
-                       "Chat Window (Enter to send/close) (all|team|private to change mode) : Messaging to Client"
-                   ),
-                   iMode)
-            );
-        }
+        // Changed: the chat window (F6) is All's alone, its history's: no modes typed in it
+        dm_console->setTitle("Chat Window (Enter to send/close)");
     }
 }
 
@@ -458,7 +423,7 @@ UIFloatingDMConsole *getNewDMConsole()
     console->Create(
         NULL,
         getDefaultDMConsoleRectangle(),
-        "Chat Window (Enter to send/close) (all|team|private to change message mode) : Messaging to All",
+        "Chat Window (Enter to send/close)",
         UWindowColor,
         UHudColor
     );
@@ -466,10 +431,6 @@ UIFloatingDMConsole *getNewDMConsole()
     console->setConsoleHandler(DMConsoleCommandHandler);
     console->setConsoleBackground(UBlack, 0.8f);
     console->setShow(false);
-    // Added: faded by ui_hud_dmconsole (0: not drawn, the chat's typing line instead)
-    event = new Event(EV_Layout_AlphaCvar);
-    event->AddString("ui_hud_dmconsole");
-    console->ProcessEvent(event);
     console->Connect(&s_dmconsolehider, UIFloatingWindow::W_ClosePressed, UIFloatingWindow::W_ClosePressed);
     console->Connect(&s_dmconsolehider, W_Destroyed, W_Destroyed);
 
@@ -789,29 +750,6 @@ void UI_CloseDMConsole(void)
         dm_console->setShow(false);
     }
     UI_FocusMenuIfExists();
-}
-
-/*
-====================
-UI_DMConsoleState
-====================
-*/
-qboolean UI_DMConsoleState(int *mode, const char **line, int *caret)
-{
-    UIDMConsole *console;
-
-    if (!dm_console || !dm_console->getShow() || !(console = dm_console->getConsole())) {
-        return qfalse;
-    }
-    // (UIDMConsole::Draw's check: its window isn't drawn)
-    if (!console->IsThisOrChildActive()) {
-        UI_CloseDMConsole();
-        return qfalse;
-    }
-    *mode  = console->GetMessageMode();
-    *line  = console->getCurrentLine().c_str();
-    *caret = (int)console->getCaret();
-    return qtrue;
 }
 
 /*
@@ -1139,6 +1077,10 @@ UI_DeactiveFloatingWindows
 void UI_DeactiveFloatingWindows(void)
 {
     uWinMan.DeactiveFloatingWindows();
+    // Added: the chat closed too (stock's menus took its keys, which closed it; the Reloaded ones leave them)
+    if (dm_console && dm_console->getShow()) {
+        UI_CloseDMConsole();
+    }
 }
 
 /*
@@ -2924,7 +2866,6 @@ void CL_InitializeUI(void)
     ui_NumShotsFired       = Cvar_Get("ui_NumShotsFired", "0", 0);
     UI_CompHud_Init();
     UI_Menus_Init();
-    UI_Extras_Init();
     ui_gotmedal            = Cvar_Get("ui_gotmedal", "0", 0);
     ui_success             = Cvar_Get("ui_success", "0", 0);
     ui_failed              = Cvar_Get("ui_failed", "0", 0);
