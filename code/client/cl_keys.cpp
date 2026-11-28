@@ -1106,7 +1106,7 @@ void CL_KeyEvent(int key, qboolean down, unsigned time)
             UI_ToggleConsole();
         } else if (clc.state == CA_ACTIVE) {
             if (cg_gametype->integer) {
-                UI_ToggleDMConsole(300);
+                UI_ToggleDMConsole(100);
             }
         }
         return;

@@ -426,7 +426,7 @@ void View3D::Draw2D(void)
         } else {
             CenterPrint();
         }
-        // Added: the Competitive HUD's round banner and chat typing line
+        // Added: the Competitive HUD's round banner
         UI_Extras_Draw2D();
 
         if (!cls.no_menus) {

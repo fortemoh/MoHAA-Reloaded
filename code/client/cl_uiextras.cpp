@@ -32,9 +32,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //   lines are boxes;
 // - the centre and location prints: a dark box with accent edges above and
 //   below, Oswald, as wide as the text;
-// - the chat's typing line: a slim bar over the HUD's chat, "ALL:", "TEAM:"
-//   or "TO <name>:" and the line typed (the DM console still takes the keys;
-//   its window isn't drawn);
 // - the round's end banner (the server's g_scoreboardpicover): the winners'
 //   emblem, "ALLIES WIN THE ROUND", the teams' score. On the Reloaded
 //   scoreboard (with either HUD) it sits above its header (cl_uimenus.cpp);
@@ -46,7 +43,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //   graph or its compact pill, its data cl_lagometer.cpp's.
 //
 // Sizes are design units (cl_uidraw.h): the prints and the banner the
-// menus' (1080 lines), the typing line and the quick messages the HUD's
+// menus' (1080 lines), the quick messages the HUD's
 // (cg_hud_scale). Text is Oswald (the HUD's small text in the HUD's font,
 // cg_hud_font) baked at the pixel size drawn, baked ahead with the map's load.
 
@@ -441,9 +438,6 @@ COLORS AND TEXT
 // the design's dark box, its pale text
 static const rlColor_t EX_FILL = {14 / 255.0f, 16 / 255.0f, 20 / 255.0f, 200 / 255.0f};
 static const rlColor_t EX_TEXT = {245 / 255.0f, 245 / 255.0f, 245 / 255.0f, 1};
-// the team line's blue, a private line's violet
-static const rlColor_t EX_TEAM    = {150 / 255.0f, 186 / 255.0f, 222 / 255.0f, 1};
-static const rlColor_t EX_PRIVATE = {200 / 255.0f, 170 / 255.0f, 230 / 255.0f, 1};
 
 // the accent's pale shade (cg_hud_accent's, ui_hud_acc_line: the design's
 // pale yellow), read again when it changes
@@ -1175,120 +1169,6 @@ void UI_Extras_Print(const char *text, float alpha, int x, int y)
 /*
 ====================================================================
 
-THE CHAT'S TYPING LINE
-
-The DM console takes the keys as before (its modes, its history, its
-commands); its window isn't drawn (ui_hud_dmconsole 0: its alphacvar).
-A bar 520 x 32 of the HUD's units (the chat's width), 32 over the chat (as
-it is placed), its edge on the left and its label in the mode's color: ALL: the
-accent, TEAM: the Allies' blue, TO <name>: (a private line) violet. The
-line from the caret back as much as fits, the caret a 2 unit bar
-
-====================================================================
-*/
-
-static bool ex_typing;
-
-qboolean UI_Extras_Typing(void)
-{
-    return ex_typing ? qtrue : qfalse;
-}
-
-static void EX_TypingLine(void)
-{
-    const char *line;
-    int         mode, caret;
-    Menu       *menu;
-    UIWidget   *chat, *feed;
-    float       left, top, width;
-    rlColor_t   col;
-    std::string label;
-
-    ex_typing = UI_DMConsoleState(&mode, &line, &caret);
-    if (!ex_typing) {
-        return;
-    }
-    const rlView_t v = EX_HudView();
-    const float    s = v.s;
-
-    // over the chat, as it is placed (its menu's file moves it: ui_hud_corners), or under Classic's along the top
-    // (cg_hudstyle 3, its place cl_uicomp.cpp's Comp_ClassicPlace)
-    const bool high = Cvar_VariableIntegerValue("ui_hud_classic") != 0;
-
-    menu  = menuManager.FindMenu(high ? "hud_comp_chattop" : "hud_comp_chat");
-    chat  = menu ? menu->GetContainerWidget() : NULL;
-    feed  = menu ? menu->GetNamedWidget("chat") : NULL;
-    left  = chat && feed ? chat->getFrame().pos.x + feed->getFrame().pos.x : 25.0f * s;
-    top   = chat && feed ? chat->getFrame().pos.y + feed->getFrame().pos.y : uid.vidHeight - 256.0f * s;
-    width = feed ? feed->getFrame().size.width : 520.0f * s;
-    if (high) {
-        // (Classic's chat as wide as the room along the top: the line the file's 520 of it)
-        width = Q_min(width, 520.0f * s);
-    }
-    if (high && feed) {
-        // (the line's bottom 32 + 8 under the chat's box: EX's y1)
-        top += feed->getFrame().size.height + 72.0f * s;
-    }
-
-    if (mode == 100) {
-        label = "ALL:";
-        col   = EX_Accent();
-    } else if (mode == 200) {
-        label = "TEAM:";
-        col   = EX_TEAM;
-    } else {
-        const char *cs = mode >= 1 && mode <= MAX_CLIENTS ? CL_ConfigString(CS_PLAYERS + mode - 1) : "";
-        const char *name = cs[0] ? Info_ValueForKey(cs, "name") : "";
-
-        label = name[0] ? std::string("TO ") + name + ":" : va("TO #%d:", mode);
-        col   = EX_PRIVATE;
-    }
-
-    {
-        const int   x0 = (int)floorf(left + 0.5f), x1 = (int)floorf(left + width + 0.5f);
-        const int   y1 = (int)floorf(top - 32.0f * s + 0.5f), y0 = y1 - Q_max(12, (int)floorf(32.0f * s + 0.5f));
-        const int   edge = Q_max(1, (int)floorf(3.0f * s + 0.5f)), bar = Q_max(1, (int)floorf(2.0f * s + 0.5f));
-        const float mid = (y0 + y1) * 0.5f / s;
-        const float lx  = x0 / s + 12.0f;
-        const float tx  = lx + RL_TextW(v, label.c_str(), 17, true) + 8.0f;
-        const float room = x1 / s - 12.0f - tx;
-        rlFace_t    face = RL_Face(v, 17, false);
-        size_t      first, last;
-        float       cw;
-
-        RL_BoxPx(x0, y0, x1, y1, EX_FILL);
-        RL_BoxPx(x0, y0, x0 + edge, y1, col);
-        RL_Text(v, lx, mid, label.c_str(), 17, col, true, RL_LEFT, 0, RL_MID);
-        if (!face.f || face.page <= 0.0f) {
-            return;
-        }
-        // as much as fits, from the caret back (then on past it)
-        caret = Q_min((int)strlen(line), Q_max(0, caret));
-        cw    = 0.0f;
-        first = caret;
-        while (first > 0 && cw + RL_Advance(face, (byte)line[first - 1]) <= room * s) {
-            cw += RL_Advance(face, (byte)line[--first]);
-        }
-        last = caret;
-        while (line[last] && cw + RL_Advance(face, (byte)line[last]) <= room * s) {
-            cw += RL_Advance(face, (byte)line[last++]);
-        }
-        {
-            const std::string shown(line + first, last - first), before(line + first, caret - first);
-            const float       cx = tx + RL_WidthPx(face, before.c_str(), 0.0f) / s;
-            const int         px = (int)floorf(cx * s + 0.5f) + Q_max(1, bar / 2);
-
-            if (!shown.empty()) {
-                RL_Text(v, tx, mid, shown.c_str(), 17, EX_TEXT, false, RL_LEFT, 0, RL_MID);
-            }
-            RL_BoxPx(px, y0 + (int)floorf(7.0f * s + 0.5f), px + bar, y1 - (int)floorf(7.0f * s + 0.5f), EX_TEXT);
-        }
-    }
-}
-
-/*
-====================================================================
-
 THE QUICK MESSAGES' MENU
 
 The V key's (the cgame's keys and commands as before): the title, the
@@ -1424,7 +1304,6 @@ void UI_Extras_Draw2D(void)
     if (EX_BannerOverGame()) {
         EX_Banner(RL_View(), EX_Winner(), EX_BANNER_Y);
     }
-    EX_TypingLine();
 }
 
 void UI_Extras_PreBake(qboolean ahead)
@@ -1448,7 +1327,7 @@ void UI_Extras_PreBake(qboolean ahead)
     }
     masks = Sys_Milliseconds();
 
-    // the faces and the emblems the prints, the banner, the typing line, the status icons and the lagometer draw
+    // the faces and the emblems the prints, the banner, the quick messages, the status icons and the lagometer draw
     {
         const rlView_t v = RL_View(), hv = EX_HudView();
 
@@ -1472,10 +1351,4 @@ void UI_Extras_PreBake(qboolean ahead)
         rl_bakeOnly = false;
     }
     Com_DPrintf("HUD extras: baked in %d ms (the masks registered in %d)\n", Sys_Milliseconds() - start, masks - start);
-}
-
-void UI_Extras_Init(void)
-{
-    // the DM console's window not drawn (its alphacvar): the typing line instead
-    Cvar_Get("ui_hud_dmconsole", "0", 0);
 }
