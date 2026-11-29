@@ -268,7 +268,8 @@ static UIRect2D getDefaultDMConsoleRectangle(void)
         rect.pos.x       = 0;
         rect.pos.y       = uid.vidHeight * 0.58;
         rect.size.width  = uid.vidWidth;
-        rect.size.height = uid.vidHeight * 0.415;
+        // Changed: to the screen's bottom (stock's 0.415 of its height left 0.5% of it under the window)
+        rect.size.height = uid.vidHeight - rect.pos.y;
     }
 
     return rect;
