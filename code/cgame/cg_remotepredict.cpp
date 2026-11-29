@@ -576,7 +576,17 @@ static void CG_RP_Place(rpEnt_t *e, const rpRecord_t *r, const float d[2], float
         VectorCopy(out, end);
         end[2] = r->obs.origin[2] + r->obs.velocity[2] * t - 0.5f * g * t * t;
         CG_Trace(&tr, start, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qfalse, qfalse, "CG_RP_Place");
-        out[2]      = (tr.startsolid || tr.allsolid) ? r->obs.origin[2] : tr.endpos[2];
+        if (tr.startsolid || tr.allsolid) {
+            // Changed: the box can't be traced from here. On sloping terrain
+            // it counts as in the ground for the first frames of a jump, and
+            // the player was drawn at the server height all the way up, 20
+            // units and more under the jump (mohdm2's open ground). On the way
+            // up nothing but a ceiling is in the way: the jump's height. On
+            // the way down the server height, as before.
+            out[2] = Q_max(end[2], r->obs.origin[2]);
+        } else {
+            out[2] = tr.endpos[2];
+        }
         *floorAhead = out[2];
         return;
     }
