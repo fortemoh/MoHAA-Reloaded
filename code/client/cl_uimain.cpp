@@ -2108,7 +2108,7 @@ OPTIONS
 Omaha's settings: tabs, sections titled in brass, a row a setting: its
 label and a line describing it on the left, its control on the right (a
 choice of segments, a slider with its value, a switch, colour swatches, a
-text field). Two columns (the right one the crosshair's), one
+text field). Two columns (the HUD's right one the crosshair's and the scope's), one
 under 1100 units across, scrolled when it doesn't fit. A setting is set as
 it changes; those the renderer or the sound take at a restart wait for
 APPLY; DEFAULTS resets the settings shown
@@ -2321,6 +2321,8 @@ static const rlOpt_t rl_opts[] = {
     O_TOGGLE("Centre Dot", "", "cg_crosshair_dot", "0", 0),
     O_TOGGLE("T-Style", "No top arm.", "cg_crosshair_t", "0", 0),
     {OC_CODE, 0, 0, "Share Code", "", NULL, NULL, NULL, NULL, 0, 0, 0},
+    O_SECTION(OT_HUD, "SCOPE", OF_RIGHT),
+    O_SLIDER("Line Thickness", "The rifles' scope lines, scaled with the screen.", "cg_scope_thickness", "2", 1, 4, 0.5f, 0),
 };
 
 #define RL_OPTS ((int)ARRAY_LEN(rl_opts))
