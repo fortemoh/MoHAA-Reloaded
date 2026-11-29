@@ -551,8 +551,8 @@ static void test_learn(void)
 {
     rpLearn_t  l;
     rpServer_t srv = {0, 50};
-    rpAnim_t   fwd = {RPL_MOVE, RPD_FWD, 0, 1};
-    rpAnim_t   str = {RPL_MOVE, RPD_LEFT, 0, 1};
+    rpAnim_t   fwd = {RPL_MOVE, RPD_FWD, 0, 1, 0};
+    rpAnim_t   str = {RPL_MOVE, RPD_LEFT, 0, 1, 0};
 
     RP_LearnReset(&l);
     for (int i = 0; i < 8; i++) {
@@ -563,6 +563,72 @@ static void test_learn(void)
         RP_LearnObserve(&l, &srv, 51, &str, 264 * 0.843f);
     }
     expect_true(srv.oldCmdScale == 1, "fast strafing means the old PM_CmdScale");
+}
+
+// a takeoff animation on the ground announces the jump a server frame ahead
+static void test_jump_announced(void)
+{
+    rpPlayer_t p;
+    rpServer_t srv = {0, 50};
+    rpObs_t    o;
+    rpAnim_t   a;
+
+    RP_ClassifyAnim("smg_jump_takeoff", &a);
+    expect_true(a.cls == RPL_JUMP && a.takeoff, "a standing takeoff is one");
+    RP_ClassifyAnim("rifle_jump_run_takeoff", &a);
+    expect_true(a.cls == RPL_JUMP && a.takeoff && a.run, "a running takeoff is one");
+    RP_ClassifyAnim("smg_jump_run", &a);
+    expect_true(a.cls == RPL_JUMP && !a.takeoff, "the jump itself isn't");
+
+    RP_Reset(&p);
+    memset(&o, 0, sizeof(o));
+    o.runSpeed = 264;
+    RP_ClassifyAnim("smg_stand_idle", &o.legs);
+    o.serverTime = 1000;
+    o.trTime     = 950;
+    RP_Ingest(&p, &o, &srv);
+    expect_true(RP_Newest(&p)->jumpIn == 0, "standing: no jump");
+
+    RP_ClassifyAnim("smg_jump_takeoff", &o.legs);
+    o.serverTime = 1050;
+    o.trTime     = 1000;
+    RP_Ingest(&p, &o, &srv);
+    expect_true(RP_Newest(&p)->jumpIn == RP_JUMP_DELAY, "the takeoff animation on the ground: the jump comes a frame on");
+
+    // on a slope the ground gives some vertical speed
+    RP_Reset(&p);
+    RP_ClassifyAnim("smg_stand_run_fwd", &o.legs);
+    o.velocity[0] = 250;
+    o.velocity[2] = -60;
+    o.serverTime  = 1000;
+    o.trTime      = 950;
+    RP_Ingest(&p, &o, &srv);
+    RP_ClassifyAnim("smg_jump_run_takeoff", &o.legs);
+    o.serverTime = 1050;
+    o.trTime     = 1000;
+    RP_Ingest(&p, &o, &srv);
+    expect_true(RP_Newest(&p)->jumpIn == RP_JUMP_DELAY, "a takeoff on a slope too");
+    o.velocity[0] = 0;
+
+    o.serverTime  = 1100;
+    o.trTime      = 1050;
+    o.velocity[2] = 299.25f;
+    RP_Ingest(&p, &o, &srv);
+    expect_true(RP_Newest(&p)->jumpIn == 0 && RP_Newest(&p)->air, "with its speed it is a jump under way");
+
+    // at 30 frames a second the jump comes on the second frame (66 ms)
+    srv.frameMsec = 33;
+    RP_Reset(&p);
+    o.velocity[2] = 0;
+    RP_ClassifyAnim("smg_stand_idle", &o.legs);
+    o.serverTime = 2000;
+    o.trTime     = 1950;
+    RP_Ingest(&p, &o, &srv);
+    RP_ClassifyAnim("smg_jump_takeoff", &o.legs);
+    o.serverTime = 2033;
+    o.trTime     = 1983;
+    RP_Ingest(&p, &o, &srv);
+    expect_true(RP_Newest(&p)->jumpIn == 66, "the first server frame from the delay on");
 }
 
 int main(void)
@@ -576,6 +642,7 @@ int main(void)
     test_click_lead();
     test_click_lead_lost_snapshots();
     test_learn();
+    test_jump_announced();
 
     if (g_failures != 0) {
         fprintf(stderr, "%d test(s) failed\n", g_failures);

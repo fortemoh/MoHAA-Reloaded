@@ -569,12 +569,21 @@ static void CG_RP_Place(rpEnt_t *e, const rpRecord_t *r, const float d[2], float
 
     if (r->air) {
         // a coast under gravity
-        const float t = horizon * 0.001f;
-        const float g = cg.snap->ps.gravity > 0 ? (float)cg.snap->ps.gravity : 800.0f;
+        const float g  = cg.snap->ps.gravity > 0 ? (float)cg.snap->ps.gravity : 800.0f;
+        float       t  = horizon * 0.001f;
+        float       vz = r->obs.velocity[2];
 
+        // Changed: a takeoff animation tells of the jump before it has its
+        // speed (remote_predict.h, RP_JUMP_DELAY): the player stays down until
+        // then and goes up as the jump will. Before, they were drawn on the
+        // ground until the next snapshot, up to 40 units under the server's.
+        if (r->jumpIn) {
+            t  = Q_max(0.0f, horizon - (float)r->jumpIn) * 0.001f;
+            vz += sqrtf(2.0f * g * RP_JUMP_HEIGHT); // Player::Jump adds it
+        }
         VectorCopy(out, start);
         VectorCopy(out, end);
-        end[2] = r->obs.origin[2] + r->obs.velocity[2] * t - 0.5f * g * t * t;
+        end[2] = r->obs.origin[2] + vz * t - 0.5f * g * t * t;
         CG_Trace(&tr, start, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qfalse, qfalse, "CG_RP_Place");
         if (tr.startsolid || tr.allsolid) {
             // Changed: the box can't be traced from here. On sloping terrain
