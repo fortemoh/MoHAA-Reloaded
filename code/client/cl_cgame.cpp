@@ -322,15 +322,6 @@ void CL_AddCgameCommand( const char *cmdName ) {
 	Cmd_AddCommand( cmdName, NULL );
 }
 
-/*
-=====================
-CL_CgameError
-=====================
-*/
-void CL_CgameError( const char *string ) {
-	Com_Error( ERR_DROP, "%s", string );
-}
-
 
 /*
 =====================
@@ -555,16 +546,6 @@ void CL_CG_AddReliableCommand(const char* cmd)
 
 /*
 ====================
-CL_R_AddPolyToScene
-====================
-*/
-void CL_R_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts )
-{
-	re.AddPolyToScene( hShader, numVerts, verts, 1 );
-}
-
-/*
-====================
 CL_GetShaderPointer
 ====================
 */
@@ -595,14 +576,6 @@ void CL_ShutdownCGame( void ) {
 	}
 
 	Z_FreeTags( TAG_CGAME );
-}
-
-static int	FloatAsInt( float f ) {
-	int		temp;
-
-	*(float *)&temp = f;
-
-	return temp;
 }
 
 /*
@@ -1084,15 +1057,6 @@ void CL_CGameRendering( stereoFrame_t stereo ) {
 	// Let cgame clean up temp models
 	//
 	cge->CG_CleanUpTempModels();
-}
-
-/*
-=====================
-CL_CGame2D
-=====================
-*/
-void CL_CGame2D( stereoFrame_t stereo ) {
-	cge->CG_Draw2D();
 }
 
 

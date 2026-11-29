@@ -37,7 +37,6 @@ qboolean chat_team;
 
 int chat_playerNum;
 
-qboolean key_overstrikeMode;
 
 int    anykeydown;
 qkey_t keys[MAX_KEYS];
@@ -370,30 +369,6 @@ void Message_Key(int key)
 }
 
 //============================================================================
-
-qboolean Key_GetOverstrikeMode(void)
-{
-    return key_overstrikeMode;
-}
-
-void Key_SetOverstrikeMode(qboolean state)
-{
-    key_overstrikeMode = state;
-}
-
-/*
-===================
-Key_IsDown
-===================
-*/
-qboolean Key_IsDown(int keynum)
-{
-    if (keynum < 0 || keynum >= MAX_KEYS) {
-        return qfalse;
-    }
-
-    return keys[keynum].down;
-}
 
 /*
 ===================

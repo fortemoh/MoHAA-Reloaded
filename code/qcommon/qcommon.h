@@ -1256,9 +1256,6 @@ void CL_CDDialog( void );
 void CL_FlushMemory( void );
 // dump all memory on an error
 
-void CL_ShutdownAll(qboolean shutdownRef);
-// shutdown client
-
 void CL_InitRef(void);
 // initialize renderer interface
 

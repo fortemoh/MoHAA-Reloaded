@@ -42,8 +42,6 @@ protected:
     void DrawFades(void);
     void Draw2D(void);
     void DrawFPS(void);
-    void DrawProf(void);
-    void DrawSoundOverlay(void);
     void CenterPrint(void);
     void LocationPrint(void);
     void OnActivate(Event *ev);

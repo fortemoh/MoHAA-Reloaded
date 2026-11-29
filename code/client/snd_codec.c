@@ -142,16 +142,6 @@ void S_CodecInit(void)
 
 /*
 =================
-S_CodecShutdown
-=================
-*/
-void S_CodecShutdown(void)
-{
-	codecs = NULL;
-}
-
-/*
-=================
 S_CodecRegister
 =================
 */

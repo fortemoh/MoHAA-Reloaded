@@ -30,11 +30,6 @@ typedef struct {
 } static_media_t;
 
 //
-// cvars
-//
-extern cvar_t *sound_overlay;
-
-//
 // initialization
 //
 void CL_FillUIDef(void);
