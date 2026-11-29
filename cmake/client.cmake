@@ -43,7 +43,6 @@ set(CLIENT_SOURCES
     ${SOURCE_DIR}/client/cl_uiextras.cpp
     ${SOURCE_DIR}/client/cl_uistd.cpp
     ${SOURCE_DIR}/client/cl_uiview3d.cpp
-    ${SOURCE_DIR}/client/libmumblelink.c
     ${SOURCE_DIR}/client/snd_codec_mp3.c
     ${SOURCE_DIR}/client/snd_codec_ogg.c
     ${SOURCE_DIR}/client/snd_codec_opus.c
@@ -79,11 +78,6 @@ endif()
 
 if(USE_VOIP)
     list(APPEND CLIENT_DEFINITIONS USE_VOIP)
-endif()
-
-if(USE_MUMBLE)
-    list(APPEND CLIENT_DEFINITIONS USE_MUMBLE)
-    list(APPEND CLIENT_LIBRARY_SOURCES ${SOURCE_DIR}/client/libmumblelink.c)
 endif()
 
 if(USE_DISCORD)
