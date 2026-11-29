@@ -140,30 +140,6 @@ void View3D::DrawFPS(void)
     );
 }
 
-/*
-void ProfPrint(UIFont* m_font, float minY, int line, char* label, prof_var_t* var, int level)
-{
-
-}
-*/
-
-void View3D::DrawProf(void)
-{
-    // FIXME: unimplemented
-}
-
-void View3D::DrawSoundOverlay(void)
-{
-    setFont("verdana-14");
-    m_font->setColor(UWhite);
-
-    // FIXME: Unimplemented
-    if (sound_overlay->integer) {
-        Com_Printf("sound_overlay isn't supported right now.\n");
-        Cvar_Set("sound_overlay", "0");
-    }
-}
-
 void DisplayServerNetProfileInfo(UIFont *font, float y, netprofclient_t *netprofile)
 {
     font->Print(104, y, va("%i", netprofile->upstream.packetsPerSec));
@@ -430,7 +406,6 @@ void View3D::Draw2D(void)
         UI_Extras_Draw2D();
 
         if (!cls.no_menus) {
-            DrawSoundOverlay();
             DrawNetProfile();
             DrawSubtitleOverlay();
         }
@@ -440,7 +415,6 @@ void View3D::Draw2D(void)
 
     if (fps->integer && !cls.no_menus) {
         DrawFPS();
-        DrawProf();
     }
 }
 

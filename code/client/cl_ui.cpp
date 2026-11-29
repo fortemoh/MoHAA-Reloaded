@@ -73,7 +73,6 @@ cvar_t        *ui_console;
 // Added: the lines the ~ console keeps
 static cvar_t *con_scrollback;
 cvar_t        *ui_debugload;
-cvar_t        *sound_overlay;
 
 static char          server_mapname[64];
 static Menu         *scoreboard_menu;
@@ -2788,7 +2787,6 @@ void CL_InitializeUI(void)
     // the console key works by default (MoHAA Reloaded's default, upstream's is 0)
     ui_console         = Cvar_Get("ui_console", "1", 1);
     con_scrollback     = Cvar_Get("con_scrollback", va("%d", MAX_CONSOLE_ITEMS), CVAR_ARCHIVE);
-    sound_overlay      = Cvar_Get("soundoverlay", "0", 0);
     ui_debugload       = Cvar_Get("ui_debugload", "0", 0);
     Cvar_Get("ui_compass", "1", 0); // (the Competitive HUD's compass, shown with no radar)
     ui_drawcoords          = Cvar_Get("ui_drawcoords", "0", 0);

@@ -523,7 +523,6 @@ void CL_GetChallengePacket (void);
 void CL_Vid_Restart_f( void );
 void CL_Snd_Restart_f (void);
 const char *CL_ConfigString( int index );
-void CL_StartDemoLoop( void );
 void CL_NextDemo( void );
 void CL_ReadDemoMessage( void );
 void CL_StopRecord_f(void);
@@ -531,15 +530,9 @@ void CL_StopRecord_f(void);
 void CL_InitDownloads(void);
 void CL_NextDownload(void);
 
-void CL_GetPing( int n, char *buf, int buflen, int *pingtime );
-void CL_GetPingInfo( int n, char *buf, int buflen );
-void CL_ClearPing( int n );
-int CL_GetPingQueueCount( void );
-
 void CL_ShutdownRef( void );
 void CL_InitRef( void );
 qboolean CL_CDKeyValidate( const char *key, const char *checksum );
-int CL_ServerStatus( const char *serverAddress, char *serverStatusString, int maxLen );
 void UI_ClearResource( void );
 void UI_LoadResource( const char *name );
 
@@ -565,7 +558,6 @@ extern 	kbutton_t 	in_strafe;
 extern 	kbutton_t 	in_speed;
 extern	qboolean	in_guimouse;
 
-void IN_ToggleMouse( void );
 void IN_MouseOn( void );
 void IN_MouseOff( void );
 void CL_UpdateMouse();
@@ -630,7 +622,6 @@ void	CL_FavoriteServers_f( void );
 void	CL_Ping_f( void );
 void	CL_SaveShot_f( void );
 void	CL_ServerRestarted( void );
-qboolean CL_UpdateVisiblePings_f( int source );
 
 
 //
@@ -662,19 +653,6 @@ void	SCR_UpdateScreen (void);
 
 void	SCR_DebugGraph (float value);
 
-int		SCR_GetBigStringWidth( const char *str );	// returns in virtual 640x480 coordinates
-
-void	SCR_AdjustFrom640( float *x, float *y, float *w, float *h );
-void	SCR_FillRect( float x, float y, float width, float height,
-					 const float *color );
-void	SCR_DrawPic( float x, float y, float width, float height, qhandle_t hShader );
-void	SCR_DrawNamedPic( float x, float y, float width, float height, const char *picname );
-
-void	SCR_DrawBigString( int x, int y, const char *s, float alpha, qboolean noColorEscape );			// draws a string with embedded color control characters with fade
-void	SCR_DrawBigStringColor( int x, int y, const char *s, vec4_t color, qboolean noColorEscape );	// ignores embedded color control characters
-void	SCR_DrawSmallStringExt( int x, int y, const char *string, float *setColor, qboolean forceColor, qboolean noColorEscape );
-void	SCR_DrawSmallChar( int x, int y, int ch );
-
 void	UpdateStereoSide( stereoFrame_t s );
 
 //
@@ -685,7 +663,6 @@ void CL_InitCGameDLL( void );
 void CL_ShutdownCGame( void );
 qboolean CL_GameCommand( void );
 void CL_CGameRendering( stereoFrame_t stereo );
-void CL_CGame2D( stereoFrame_t stereo );
 void CL_UpdateSnapFlags( void );
 int CL_ServerTimeNow( void );
 void CL_SetCGameTime( void );
@@ -710,7 +687,6 @@ void Key_SetCatcher( int catcher );
 // cl_net_chan.c
 //
 void CL_Netchan_Transmit( netchan_t *chan, msg_t* msg);	//int length, const byte *data );
-void CL_Netchan_TransmitNextFragment( netchan_t *chan );
 qboolean CL_Netchan_Process( netchan_t *chan, msg_t *msg );
 void CL_NET_OutOfBandPrint( netadr_t adr, const char* format, ... );
 

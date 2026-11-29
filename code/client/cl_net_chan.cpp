@@ -127,15 +127,6 @@ static void CL_Netchan_Decode( msg_t *msg ) {
 }
 
 /*
-=================
-CL_Netchan_TransmitNextFragment
-=================
-*/
-void CL_Netchan_TransmitNextFragment( netchan_t *chan ) {
-	Netchan_TransmitNextFragment( chan, cl_netprofile->integer ? &cls.netprofile.upstream : NULL );
-}
-
-/*
 ===============
 CL_Netchan_Transmit
 ================
