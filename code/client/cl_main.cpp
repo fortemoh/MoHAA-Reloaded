@@ -155,7 +155,6 @@ typedef struct serverStatus_s
 } serverStatus_t;
 
 serverStatus_t cl_serverStatusList[MAX_SERVERSTATUSREQUESTS];
-int serverStatusCount;
 
 #if defined __USEA3D && defined __A3D_GEOM
 	void hA3Dg_ExportRenderGeom (refexport_t *incoming_re);
@@ -242,24 +241,6 @@ void CL_AddReliableCommand( const char *cmd, qboolean isDisconnectCmd ) {
 	clc.reliableSequence++;
 	index = clc.reliableSequence & ( MAX_RELIABLE_COMMANDS - 1 );
 	Q_strncpyz( clc.reliableCommands[ index ], cmd, sizeof( clc.reliableCommands[ index ] ) );
-}
-
-/*
-======================
-CL_ChangeReliableCommand
-======================
-*/
-void CL_ChangeReliableCommand( void ) {
-	size_t r, index, l;
-
-	r = clc.reliableSequence - (random() * 5);
-	index = clc.reliableSequence & ( MAX_RELIABLE_COMMANDS - 1 );
-	l = strlen(clc.reliableCommands[ index ]);
-	if ( l >= MAX_STRING_CHARS - 1 ) {
-		l = MAX_STRING_CHARS - 2;
-	}
-	clc.reliableCommands[ index ][ l ] = '\n';
-	clc.reliableCommands[ index ][ l+1 ] = '\0';
 }
 
 /*
@@ -739,19 +720,6 @@ void CL_PlayDemo_f( void ) {
 
 
 /*
-====================
-CL_StartDemoLoop
-
-Closing the main menu will restart the demo loop
-====================
-*/
-void CL_StartDemoLoop( void ) {
-	// start the demo loop again
-	Cbuf_AddText ("d1\n");
-	Key_SetCatcher( 0 );
-}
-
-/*
 ==================
 CL_NextDemo
 
@@ -777,32 +745,6 @@ void CL_NextDemo( void ) {
 
 
 //======================================================================
-
-/*
-=====================
-CL_ShutdownAll
-=====================
-*/
-void CL_ShutdownAll(qboolean shutdownRef) {
-
-	// shutdown CGame
-	CL_ShutdownCGame();
-	// shutdown UI
-	CL_ShutdownUI();
-
-	// su44: shutdown TIKI system, because it's dependent on renderer
-	TIKI_FreeAll();
-
-	// shutdown the renderer
-	if(shutdownRef)
-		CL_ShutdownRef();
-	else if(re.Shutdown)
-		re.Shutdown(qfalse);		// don't destroy window or context
-
-	cls.uiStarted = qfalse;
-	cls.cgameStarted = qfalse;
-	cls.rendererRegistered = qfalse;
-}
 
 /*
 =================
@@ -1553,15 +1495,6 @@ void CL_SendPureChecksums( void ) {
 		cMsg[i] += '\n';
 	}
 	CL_AddReliableCommand( cMsg, qfalse );
-}
-
-/*
-=================
-CL_ResetPureClientAtServer
-=================
-*/
-void CL_ResetPureClientAtServer( void ) {
-	CL_AddReliableCommand( va("vdr"), qfalse );
 }
 
 qboolean CL_Allowed_Vid_Restart() {
@@ -3231,14 +3164,6 @@ qboolean CL_SetVidMode( int mode ) {
 	return ret;
 }
 
-void CL_SetFullscreen( qboolean fullscreen ) {
-	re.SetFullscreen( fullscreen );
-
-	if( cge ) {
-		cge->CG_GetRendererConfig();
-	}
-}
-
 void CL_VidMode_f( void ) {
 	char	text[ 16 ];
 	int		mode;
@@ -3846,69 +3771,6 @@ serverStatus_t *CL_GetServerStatus( netadr_t from ) {
 
 /*
 ===================
-CL_ServerStatus
-===================
-*/
-int CL_ServerStatus( const char *serverAddress, char *serverStatusString, int maxLen ) {
-	int i;
-	netadr_t	to;
-	serverStatus_t *serverStatus;
-
-	// if no server address then reset all server status requests
-	if ( !serverAddress ) {
-		for (i = 0; i < MAX_SERVERSTATUSREQUESTS; i++) {
-			cl_serverStatusList[i].address.port = 0;
-			cl_serverStatusList[i].retrieved = qtrue;
-		}
-		return qfalse;
-	}
-	// get the address
-	if ( !NET_StringToAdr( serverAddress, &to, NA_UNSPEC) ) {
-		return qfalse;
-	}
-	serverStatus = CL_GetServerStatus( to );
-	// if no server status string then reset the server status request for this address
-	if ( !serverStatusString ) {
-		serverStatus->retrieved = qtrue;
-		return qfalse;
-	}
-
-	// if this server status request has the same address
-	if ( NET_CompareAdr( to, serverStatus->address) ) {
-		// if we received a response for this server status request
-		if (!serverStatus->pending) {
-			Q_strncpyz(serverStatusString, serverStatus->string, maxLen);
-			serverStatus->retrieved = qtrue;
-			serverStatus->startTime = 0;
-			return qtrue;
-		}
-		// resend the request regularly
-		else if ( serverStatus->startTime < Com_Milliseconds() - cl_serverStatusResendTime->integer ) {
-			serverStatus->print = qfalse;
-			serverStatus->pending = qtrue;
-			serverStatus->retrieved = qfalse;
-			serverStatus->time = 0;
-			serverStatus->startTime = Com_Milliseconds();
-			CL_NET_OutOfBandPrint(to, "getstatus" );
-			return qfalse;
-		}
-	}
-	// if retrieved
-	else if ( serverStatus->retrieved ) {
-		serverStatus->address = to;
-		serverStatus->print = qfalse;
-		serverStatus->pending = qtrue;
-		serverStatus->retrieved = qfalse;
-		serverStatus->startTime = Com_Milliseconds();
-		serverStatus->time = 0;
-		CL_NET_OutOfBandPrint(to, "getstatus" );
-		return qfalse;
-	}
-	return qfalse;
-}
-
-/*
-===================
 CL_ServerStatusResponse
 ===================
 */
@@ -4158,118 +4020,6 @@ void CL_GlobalServers_f( void ) {
 
 /*
 ==================
-CL_GetPing
-==================
-*/
-void CL_GetPing( int n, char *buf, int buflen, int *pingtime )
-{
-	const char	*str;
-	int		time;
-	int		maxPing;
-
-	if (n < 0 || n >= MAX_PINGREQUESTS || !cl_pinglist[n].adr.port)
-	{
-		// empty or invalid slot
-		buf[0]    = '\0';
-		*pingtime = 0;
-		return;
-	}
-
-	str = NET_AdrToStringwPort( cl_pinglist[n].adr );
-	Q_strncpyz( buf, str, buflen );
-
-	time = cl_pinglist[n].time;
-	if (!time)
-	{
-		// check for timeout
-		time = Sys_Milliseconds() - cl_pinglist[n].start;
-		maxPing = Cvar_VariableIntegerValue( "cl_maxPing" );
-		if( maxPing < 100 ) {
-			maxPing = 100;
-		}
-		if (time < maxPing)
-		{
-			// not timed out yet
-			time = 0;
-		}
-	}
-
-	CL_SetServerInfoByAddress(cl_pinglist[n].adr, cl_pinglist[n].info, cl_pinglist[n].time);
-
-	*pingtime = time;
-}
-
-/*
-==================
-CL_UpdateServerInfo
-==================
-*/
-void CL_UpdateServerInfo( int n )
-{
-	if (!cl_pinglist[n].adr.port)
-	{
-		return;
-	}
-
-	CL_SetServerInfoByAddress(cl_pinglist[n].adr, cl_pinglist[n].info, cl_pinglist[n].time );
-}
-
-/*
-==================
-CL_GetPingInfo
-==================
-*/
-void CL_GetPingInfo( int n, char *buf, int buflen )
-{
-	if (n < 0 || n >= MAX_PINGREQUESTS || !cl_pinglist[n].adr.port)
-	{
-		// empty or invalid slot
-		if (buflen)
-			buf[0] = '\0';
-		return;
-	}
-
-	Q_strncpyz( buf, cl_pinglist[n].info, buflen );
-}
-
-/*
-==================
-CL_ClearPing
-==================
-*/
-void CL_ClearPing( int n )
-{
-	if (n < 0 || n >= MAX_PINGREQUESTS)
-		return;
-
-	cl_pinglist[n].adr.port = 0;
-}
-
-/*
-==================
-CL_GetPingQueueCount
-==================
-*/
-int CL_GetPingQueueCount( void )
-{
-	int		i;
-	int		count;
-	ping_t*	pingptr;
-
-	count   = 0;
-	pingptr = cl_pinglist;
-
-	for (i=0; i<MAX_PINGREQUESTS; i++, pingptr++ ) {
-		if (pingptr->adr.port) {
-			count++;
-		}
-	}
-
-	return (count);
-}
-
-/*
-==================
 CL_GetFreePing
 ==================
 */
@@ -4424,110 +4174,6 @@ void CL_ServerRestarted( void ) {
 
 /*
 ==================
-CL_UpdateVisiblePings_f
-==================
-*/
-qboolean CL_UpdateVisiblePings_f(int source) {
-	int			slots, i;
-	char		buff[MAX_STRING_CHARS];
-	int			pingTime;
-	int			max;
-	qboolean status = qfalse;
-
-	if (source < 0 || source > AS_FAVORITES) {
-		return qfalse;
-	}
-
-	cls.pingUpdateSource = source;
-
-	slots = CL_GetPingQueueCount();
-	if (slots < MAX_PINGREQUESTS) {
-		serverInfo_t *server = NULL;
-
-		switch (source) {
-			case AS_LOCAL :
-				server = &cls.localServers[0];
-				max = cls.numlocalservers;
-			break;
-			case AS_GLOBAL :
-				server = &cls.globalServers[0];
-				max = cls.numglobalservers;
-			break;
-			case AS_FAVORITES :
-				server = &cls.favoriteServers[0];
-				max = cls.numfavoriteservers;
-			break;
-			default:
-				return qfalse;
-		}
-		for (i = 0; i < max; i++) {
-			if (server[i].visible) {
-				if (server[i].ping == -1) {
-					int j;
-
-					if (slots >= MAX_PINGREQUESTS) {
-						break;
-					}
-					for (j = 0; j < MAX_PINGREQUESTS; j++) {
-						if (!cl_pinglist[j].adr.port) {
-							continue;
-						}
-						if (NET_CompareAdr( cl_pinglist[j].adr, server[i].adr)) {
-							// already on the list
-							break;
-						}
-					}
-					if (j >= MAX_PINGREQUESTS) {
-						status = qtrue;
-						for (j = 0; j < MAX_PINGREQUESTS; j++) {
-							if (!cl_pinglist[j].adr.port) {
-								break;
-							}
-						}
-						memcpy(&cl_pinglist[j].adr, &server[i].adr, sizeof(netadr_t));
-						cl_pinglist[j].start = Sys_Milliseconds();
-						cl_pinglist[j].time = 0;
-						CL_NET_OutOfBandPrint( cl_pinglist[j].adr, "getinfo xxx" );
-						slots++;
-					}
-				}
-				// if the server has a ping higher than cl_maxPing or
-				// the ping packet got lost
-				else if (server[i].ping == 0) {
-					// if we are updating global servers
-					if (source == AS_GLOBAL) {
-						//
-						if ( cls.numGlobalServerAddresses > 0 ) {
-							// overwrite this server with one from the additional global servers
-							cls.numGlobalServerAddresses--;
-							CL_InitServerInfo(&server[i], &cls.globalServerAddresses[cls.numGlobalServerAddresses]);
-							// NOTE: the server[i].visible flag stays untouched
-						}
-					}
-				}
-			}
-		}
-	} 
-
-	if (slots) {
-		status = qtrue;
-	}
-	for (i = 0; i < MAX_PINGREQUESTS; i++) {
-		if (!cl_pinglist[i].adr.port) {
-			continue;
-		}
-		CL_GetPing( i, buff, MAX_STRING_CHARS, &pingTime );
-		if (pingTime != 0) {
-			CL_ClearPing(i);
-			status = qtrue;
-		}
-	}
-
-	return status;
-}
-
-/*
-==================
 CL_ServerStatus_f
 ==================
 */
@@ -4655,16 +4301,6 @@ qboolean CL_CDKeyValidate( const char *key, const char *checksum ) {
 	}
 
 	return qfalse;
-}
-
-void TIKI_CG_Command_ProcessFile(char* filename, qboolean quiet, dtiki_t* curTiki)
-{
-	if (cge) {
-		cge->CG_Command_ProcessFile(filename, quiet, curTiki);
-		return;
-	}
-
-	Com_Printf("NO CGE \n");
 }
 
 void CL_ApplyOriginalConfigTweaks()
