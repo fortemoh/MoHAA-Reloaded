@@ -381,9 +381,6 @@ UIFloatingDMConsole *getNewDMConsole()
     event = new Event(EV_Widget_Disable);
     console->PassEventToWidget("closebutton", event);
 
-    event = new Event(EV_Widget_Disable);
-    console->PassEventToWidget("minimizebutton", event);
-
     return console;
 }
 
