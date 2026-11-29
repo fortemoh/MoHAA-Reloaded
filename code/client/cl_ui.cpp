@@ -69,11 +69,9 @@ cvar_t        *ui_gotmedal;
 cvar_t        *ui_success;
 cvar_t        *ui_failed;
 cvar_t        *ui_drawcoords;
-cvar_t        *ui_consoleposition;
 cvar_t        *ui_console;
 // Added: the lines the ~ console keeps
 static cvar_t *con_scrollback;
-cvar_t        *ui_newvidmode;
 cvar_t        *ui_debugload;
 cvar_t        *sound_overlay;
 
@@ -139,31 +137,15 @@ static void ConsoleCommandHandler(const char *txt)
 /*
 ====================
 getDefaultConsoleRectangle
+
+Changed: the console windows' frames are their defaults alone (stock's
+ui_saveconsolepos kept the ~ console's in ui_consoleposition, read back
+less the screen's size: all three off the screen)
 ====================
 */
 static UIRect2D getDefaultConsoleRectangle(void)
 {
-    float    f[4];
-    int      i;
-    UIRect2D rect;
-
-    if (sscanf(ui_consoleposition->string, "%f %f %f %f", &f[0], &f[1], &f[2], &f[3]) == 4) {
-        for (i = 0; i < 4; i++) {
-            f[i] = floor(f[i]);
-        }
-
-        rect.pos.x       = f[0] - uid.vidWidth;
-        rect.pos.y       = f[1] - uid.vidHeight;
-        rect.size.width  = f[2] + 50.0;
-        rect.size.height = f[3] + 50.0;
-    } else {
-        rect.pos.x       = 25.0;
-        rect.pos.y       = 25.0;
-        rect.size.width  = (uid.vidWidth - 50);
-        rect.size.height = (uid.vidHeight / 2);
-    }
-
-    return rect;
+    return UIRect2D(25, 25, uid.vidWidth - 50, uid.vidHeight / 2);
 }
 
 class DMConsoleHider : public Listener
@@ -246,67 +228,29 @@ static void UI_CompleteLine(char *line, int size)
 
 /*
 ====================
-getDefaultConsoleRectangle
+getDefaultDMConsoleRectangle
 ====================
 */
 static UIRect2D getDefaultDMConsoleRectangle(void)
 {
-    float    f[4];
-    int      i;
-    UIRect2D rect;
+    const float top = uid.vidHeight * 0.58;
 
-    if (sscanf(ui_consoleposition->string, "%f %f %f %f", &f[0], &f[1], &f[2], &f[3]) == 4) {
-        for (i = 0; i < 4; i++) {
-            f[i] = floor(f[i]);
-        }
-
-        rect.pos.x       = f[0] - uid.vidWidth;
-        rect.pos.y       = f[1] - uid.vidHeight;
-        rect.size.width  = f[2] + 50.0;
-        rect.size.height = f[3] + 50.0;
-    } else {
-        rect.pos.x       = 0;
-        rect.pos.y       = uid.vidHeight * 0.58;
-        rect.size.width  = uid.vidWidth;
-        // Changed: to the screen's bottom (stock's 0.415 of its height left 0.5% of it under the window)
-        rect.size.height = uid.vidHeight - rect.pos.y;
-    }
-
-    return rect;
+    // Changed: to the screen's bottom (stock's 0.415 of its height left 0.5% of it under the window)
+    return UIRect2D(0, top, uid.vidWidth, uid.vidHeight - top);
 }
 
 /*
 ====================
-getDefaultConsoleRectangle
+getQuickMessageDMConsoleRectangle
 ====================
 */
 static UIRect2D getQuickMessageDMConsoleRectangle(void)
 {
-    float    f[4];
-    int      i;
-    UIRect2D rect;
-
-    if (sscanf(ui_consoleposition->string, "%f %f %f %f", &f[0], &f[1], &f[2], &f[3]) == 4) {
-        for (i = 0; i < 4; i++) {
-            f[i] = floor(f[i]);
-        }
-
-        rect.pos.x       = f[0] - uid.vidWidth;
-        rect.pos.y       = f[1] - uid.vidHeight;
-        rect.size.width  = f[2] + 50.0;
-        rect.size.height = f[3] + 50.0;
-    } else {
-        rect.pos.x      = 0;
-        rect.pos.y      = uid.vidHeight * 0.66;
-        rect.size.width = uid.vidWidth;
-        // Fixed in 2.0
-        //  Was 38.0 in 1.11 and below
-        //  This prevents characters to be seen from the DM console
-        //  in the quick message console
-        rect.size.height = 36.0 * uid.scaleRes[1];
-    }
-
-    return rect;
+    // Fixed in 2.0
+    //  Was 38.0 in 1.11 and below
+    //  This prevents characters to be seen from the DM console
+    //  in the quick message console
+    return UIRect2D(0, uid.vidHeight * 0.66, uid.vidWidth, 36.0 * uid.scaleRes[1]);
 }
 
 /*
@@ -625,10 +569,8 @@ UI_FocusMenuIfExists
 void UI_FocusMenuIfExists(void)
 {
     Menu *currentMenu;
-    int   r_mode;
 
     currentMenu = menuManager.CurrentMenu();
-    r_mode      = Cvar_VariableValue("r_mode");
 
     if (currentMenu) {
         IN_MouseOn();
@@ -638,15 +580,9 @@ void UI_FocusMenuIfExists(void)
         }
 
         currentMenu->ActivateMenu();
-
-        if (ui_newvidmode->integer == -1) {
-            Cvar_Get("ui_newvidmode", va("%d", r_mode), CVAR_RESETSTRING);
-            Cvar_SetValue("ui_newvidmode", r_mode);
-        }
     } else {
         UI_ActivateView3D();
         IN_MouseOff();
-        Cvar_SetValue("ui_newvidmode", -1);
     }
 }
 
@@ -2625,63 +2561,6 @@ void UI_ClearConsole_f(void)
 
 /*
 ====================
-SaveConsoleRectangle
-====================
-*/
-static void SaveConsoleRectangle(void)
-{
-    bool     wasMinimized;
-    UIRect2D r;
-
-    if (!fakk_console) {
-        return;
-    }
-
-    wasMinimized = fakk_console->IsMinimized();
-
-    if (wasMinimized) {
-        fakk_console->ProcessEvent(UIFloatingWindow::W_MinimizePressed);
-    }
-
-    if (!fakk_console->IsMinimized()) {
-        r = fakk_console->getFrame();
-
-        Cvar_Set(
-            "ui_consoleposition", va("%d %d %d %d", (int)r.pos.x, (int)r.pos.y, (int)r.size.width, (int)r.size.height)
-        );
-
-        if (wasMinimized) {
-            fakk_console->ProcessEvent(UIFloatingWindow::W_MinimizePressed);
-        }
-    }
-}
-
-/*
-====================
-LoadConsoleRectangle
-====================
-*/
-static void LoadConsoleRectangle(void)
-{
-    bool wasMinimized;
-
-    if (!fakk_console) {
-        return;
-    }
-
-    wasMinimized = fakk_console->IsMinimized();
-
-    if (wasMinimized) {
-        fakk_console->ProcessEvent(UIFloatingWindow::W_MinimizePressed);
-    }
-
-    if (!fakk_console->IsMinimized() && wasMinimized) {
-        fakk_console->ProcessEvent(UIFloatingWindow::W_MinimizePressed);
-    }
-}
-
-/*
-====================
 CL_ShutdownUI
 ====================
 */
@@ -2710,8 +2589,6 @@ void CL_ShutdownUI(void)
     Cmd_RemoveCommand("maplist");
     Cmd_RemoveCommand("ui_showmouse");
     Cmd_RemoveCommand("ui_hidemouse");
-    Cmd_RemoveCommand("ui_saveconsolepos");
-    Cmd_RemoveCommand("ui_loadconsolepos");
     Cmd_RemoveCommand("clear");
     Cmd_RemoveCommand("ui_hud");
     Cmd_RemoveCommand("centerprint");
@@ -2839,19 +2716,14 @@ void CL_InitializeUI(void)
     int    i;
 
     // Register all variables
-    ui_consoleposition = Cvar_Get("ui_consoleposition", "", 1);
     // the console key works by default (the Metal port's default, upstream's is 0)
     ui_console         = Cvar_Get("ui_console", "1", 1);
     con_scrollback     = Cvar_Get("con_scrollback", va("%d", MAX_CONSOLE_ITEMS), CVAR_ARCHIVE);
     sound_overlay      = Cvar_Get("soundoverlay", "0", 0);
     ui_debugload       = Cvar_Get("ui_debugload", "0", 0);
-    Cvar_Get("ui_signshader", "", 0);
     Cvar_Get("ui_compass", "1", 0); // (the Competitive HUD's compass, shown with no radar)
-    ui_newvidmode          = Cvar_Get("ui_newvidmode", "-1", 0);
     ui_drawcoords          = Cvar_Get("ui_drawcoords", "0", 0);
     cl_scoreboardcursor    = Cvar_Get("cl_scoreboardcursor", "0", CVAR_ARCHIVE);
-    Cvar_Get("ui_health_start", "0", 0);
-    Cvar_Get("ui_health_end", "0", 0);
     ui_GunneryEvaluation   = Cvar_Get("ui_GunneryEvaluation", "0", 0);
     ui_GroinShots          = Cvar_Get("ui_GroinShots", "0", 0);
     ui_RightArmShots       = Cvar_Get("ui_RightArmShots", "0", 0);
@@ -2906,8 +2778,6 @@ void CL_InitializeUI(void)
     Cmd_AddCommand("maplist", UI_MapList_f);
     Cmd_AddCommand("ui_showmouse", UI_ShowMouse_f);
     Cmd_AddCommand("ui_hidemouse", UI_HideMouse_f);
-    Cmd_AddCommand("ui_saveconsolepos", SaveConsoleRectangle);
-    Cmd_AddCommand("ui_loadconsolepos", LoadConsoleRectangle);
     Cmd_AddCommand("clear", UI_ClearConsole_f);
     Cmd_AddCommand("ui_hud", UI_Hud_f);
     Cmd_AddCommand("centerprint", UI_CenterPrint_f);
