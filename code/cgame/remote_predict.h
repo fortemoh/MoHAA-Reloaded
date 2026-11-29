@@ -44,6 +44,11 @@ extern "C" {
 #define RP_HISTORY    16
 #define RP_PATH_STEP  8   // ms per simulated command
 #define RP_PATH_STEPS 40  // so paths reach 320 ms
+// A jump (Added): mike_legs.st's jump states start the takeoff animation and
+// give the jump its speed that much later ("commanddelay 0.05 jump 56"), so the
+// snapshot with the animation tells of the jump before the player leaves the ground
+#define RP_JUMP_DELAY  50 // ms
+#define RP_JUMP_HEIGHT 56 // units: the speed is sqrt(2 * gravity * height)
 
 // legs animation classes and key directions (RP_ClassifyAnim)
 enum { RPL_NONE, RPL_IDLE, RPL_MOVE, RPL_JUMP, RPL_FALL, RPL_LAND, RPL_WALLRUN, RPL_DEAD, RPL_OTHER };
@@ -54,6 +59,7 @@ typedef struct {
     int dir;
     int crouch;
     int run;
+    int takeoff; // a jump's takeoff animation
 } rpAnim_t;
 
 // Classifies a player animation by name, from the right: <prefix>_<stand|crouch>_<run|walk>_<dir>
@@ -82,6 +88,7 @@ typedef struct {
     rpObs_t obs;
     int     W;     // wish speed (horizontal share) for these keys
     int     air;
+    int     jumpIn; // ms until a jump just announced gets its speed (0: none), see RP_JUMP_DELAY
     int     trans; // the step from the previous record is usable for key inference
     int     key;   // inferred keys index (-1 unknown)
     int     sw;    // ms into the interval where the keys switched (0 = held)

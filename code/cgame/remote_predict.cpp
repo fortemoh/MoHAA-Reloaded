@@ -238,6 +238,9 @@ void RP_ClassifyAnim(const char *name, rpAnim_t *out)
                 if (!strcmp(tok[j], "run")) {
                     out->run = 1;
                 }
+                if (!strcmp(tok[j], "takeoff")) {
+                    out->takeoff = 1;
+                }
             }
             return;
         }
@@ -496,6 +499,15 @@ void RP_Ingest(rpPlayer_t *p, const rpObs_t *obs, const rpServer_t *srv)
     cur->W   = RP_WishSpeed(obs);
     vz       = obs->velocity[2];
     cur->air = obs->legs.cls == RPL_JUMP || obs->legs.cls == RPL_FALL || fabsf(vz) > 150;
+    // Added: a takeoff animation on a player still on the ground (on a slope
+    // they have some vertical speed), who was on it a snapshot ago: the jump
+    // gets its speed RP_JUMP_DELAY after the state began, on the first server
+    // frame from then
+    if (prev && !prev->air && obs->legs.cls == RPL_JUMP && obs->legs.takeoff && fabsf(vz) <= 150) {
+        const int frame = srv->frameMsec > 0 ? srv->frameMsec : 50;
+
+        cur->jumpIn = (RP_JUMP_DELAY + frame - 1) / frame * frame;
+    }
     if (prev) {
         int dtr = obs->trTime - prev->obs.trTime;
         cur->trans = obs->trTime && prev->obs.trTime && obs->teleportBit == prev->obs.teleportBit
