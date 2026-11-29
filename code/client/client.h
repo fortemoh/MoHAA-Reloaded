@@ -378,7 +378,6 @@ typedef struct {
 	size_t savedCgameStateSize;
 	char gcdResponse[73];
 	// Added in 2.0
-	netprofclient_t netprofile;
 	qhandle_t	charSetShader;
 	qhandle_t	whiteShader;
 	qhandle_t	consoleShader;
@@ -411,8 +410,6 @@ extern	cvar_t	*cl_connect_timeout;
 extern	cvar_t	*cl_maxpackets;
 extern	cvar_t	*cl_packetdup;
 extern	cvar_t	*cl_shownet;
-extern	cvar_t	*cl_netprofile;
-extern	cvar_t	*cl_netprofileoverlay;
 extern	cvar_t	*cl_showSend;
 extern	cvar_t	*cl_timeNudge;
 extern	cvar_t	*cl_showTimeDelta;
@@ -464,11 +461,6 @@ extern	cvar_t	*cl_autoRecordDemo;
 extern	cvar_t	*cl_r_fullscreen;
 
 extern	cvar_t	*cl_consoleKeys;
-
-#ifdef USE_MUMBLE
-extern	cvar_t	*cl_useMumble;
-extern	cvar_t	*cl_mumbleScale;
-#endif
 
 #ifdef USE_VOIP
 // cl_voipSendTarget is a string: "all" to broadcast to everyone, "none" to
@@ -688,7 +680,6 @@ void Key_SetCatcher( int catcher );
 //
 void CL_Netchan_Transmit( netchan_t *chan, msg_t* msg);	//int length, const byte *data );
 qboolean CL_Netchan_Process( netchan_t *chan, msg_t *msg );
-void CL_NET_OutOfBandPrint( netadr_t adr, const char* format, ... );
 
 //
 // cl_consolecmds.cpp
