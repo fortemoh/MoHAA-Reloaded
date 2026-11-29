@@ -62,8 +62,6 @@ cvar_t	*sv_floodProtect;
 cvar_t	*sv_maplist;
 cvar_t	*sv_drawentities;
 cvar_t	*sv_deeptracedebug;
-cvar_t	*sv_netprofile;
-cvar_t	*sv_netprofileoverlay;
 cvar_t	*sv_netoptimize;
 cvar_t	*sv_netoptimize_vistime;
 cvar_t	*sv_fatpvs; // Added in Reloaded: see SV_FatPVS
@@ -556,7 +554,7 @@ void SVC_Status( netadr_t from ) {
 		}
 	}
 
-	SV_NET_OutOfBandPrint( &svs.netprofile, from, "statusResponse\n%s\n%s", infostring, status );
+	NET_OutOfBandPrint(NS_SERVER, from, "statusResponse\n%s\n%s", infostring, status );
 }
 
 /*
@@ -651,7 +649,7 @@ void SVC_Info( netadr_t from ) {
 		Info_SetValueForKey(infostring, "serverType", va("%i", com_target_game->integer));
 	}
 
-	SV_NET_OutOfBandPrint( &svs.netprofile, from, "infoResponse\n%s", infostring );
+	NET_OutOfBandPrint(NS_SERVER, from, "infoResponse\n%s", infostring );
 }
 
 /*
@@ -661,7 +659,7 @@ SVC_FlushRedirect
 ================
 */
 static void SV_FlushRedirect( char *outputbuf ) {
-	SV_NET_OutOfBandPrint( &svs.netprofile, svs.redirectAddress, "print\n%s", outputbuf );
+	NET_OutOfBandPrint(NS_SERVER, svs.redirectAddress, "print\n%s", outputbuf );
 }
 
 /*
@@ -752,10 +750,6 @@ connectionless packets.
 void SV_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 	char	*s;
 	char	*c;
-
-	if (sv_netprofile->integer) {
-		NetProfileAddPacket(&svs.netprofile.upstream, msg->cursize, NETPROF_PACKET_MESSAGE);
-	}
 
 	MSG_BeginReadingOOB( msg );
 	MSG_ReadLong( msg );		// skip the -1 marker
@@ -855,7 +849,7 @@ void SV_PacketEvent( netadr_t from, msg_t *msg ) {
 	
 	// if we received a sequenced packet from an address we don't recognize,
 	// send an out of band disconnect packet to it
-	SV_NET_OutOfBandPrint( &svs.netprofile, from, "disconnect" );
+	NET_OutOfBandPrint(NS_SERVER, from, "disconnect" );
 }
 
 
@@ -1059,8 +1053,6 @@ void SV_Frame( int msec ) {
 
 		return;
 	}
-
-	SV_NET_UpdateAllNetProfileInfo();
 
 	// allow pause if only the local client is connected
 	if ( SV_CheckPaused() ) {
