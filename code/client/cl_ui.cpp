@@ -1661,8 +1661,9 @@ class UIMapList : public UIWidget
 public:
     CLASS_PROTOTYPE(UIMapList);
 
-    std::vector<str> maps;
-    int              top = 0, clicked = -1, clickedAt = 0;
+    std::vector<str>      maps;
+    SafePtr<UIVertScroll> scroll;
+    int                   clicked = -1, clickedAt = 0;
 
     ~UIMapList() override;
     void     Draw(void) override;
@@ -1679,23 +1680,25 @@ CLASS_DECLARATION(UIWidget, UIMapList, NULL) {
 
 static UIMapList *s_maplist;
 
-// (the UI's shutdown deletes it before its window)
+// (the UI's shutdown deletes it before its window, and its scroll bar before it)
 UIMapList::~UIMapList()
 {
     if (s_maplist == this) {
         s_maplist = NULL;
     }
+    delete scroll;
 }
 
 void UIMapList::Draw(void)
 {
-    const int h = m_font->getHeight(getHighResScale());
+    const int h = m_font->getHeight(getHighResScale()), top = scroll->getTopItem();
 
     // (gone once the mouse is the game's again: the console or a menu under it closed)
     if (!uid.uiHasMouse) {
         getParent()->getParent()->PostEvent(EV_Remove, 0);
         return;
     }
+    scroll->setPageHeight(m_frame.size.height / h);
     m_font->setColor(m_foreground_color);
     for (int i = top; i < (int)maps.size() && (i - top) * h < m_frame.size.height; i++) {
         m_font->Print(4, (i - top) * h / getHighResScale()[1], maps[i].c_str(), -1, getHighResScale());
@@ -1704,18 +1707,16 @@ void UIMapList::Draw(void)
 
 qboolean UIMapList::KeyEvent(int key, unsigned int time)
 {
-    const int page = m_frame.size.height / m_font->getHeight(getHighResScale());
-
     if (key != K_MWHEELDOWN && key != K_MWHEELUP) {
         return qfalse;
     }
-    top = Q_max(0, Q_min(top + (key == K_MWHEELDOWN ? 3 : -3), (int)maps.size() - page));
+    scroll->AttemptScrollTo(scroll->getTopItem() + (key == K_MWHEELDOWN ? 3 : -3));
     return qtrue;
 }
 
 void UIMapList::Pressed(Event *ev)
 {
-    const int i = top + (int)(MouseEventToClientPoint(ev).y / m_font->getHeight(getHighResScale()));
+    const int i = scroll->getTopItem() + (int)(MouseEventToClientPoint(ev).y / m_font->getHeight(getHighResScale()));
 
     if (i != clicked || uid.time - clickedAt > 500) {
         clicked   = i;
@@ -1761,6 +1762,9 @@ static void UI_MapList_f(void)
         s_maplist->AllowActivate(true);
         window->Connect(s_maplist, W_Destroyed, W_Destroyed);
         FS_FilenameCompletion("maps", "bsp", qtrue, UI_MapListAdd, qfalse, qtrue);
+        s_maplist->scroll = new UIVertScroll();
+        s_maplist->scroll->InitFrameAlignRight(s_maplist, 0, 0);
+        s_maplist->scroll->setNumItems(s_maplist->maps.size());
     }
     uWinMan.ActivateControl(s_maplist);
     IN_MouseOn();
