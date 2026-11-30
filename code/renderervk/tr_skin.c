@@ -140,6 +140,9 @@ A new map, or a new backend (vid_restart): nothing is in the skin data
 void R_ClearSkinData( void ) {
 	int i;
 
+	// r_smp: the render thread done with the tables, this one and the skeletal
+	// meshes' (a loading screen's frame can still be running at the map load)
+	R_FrontEndSync();
 	if ( skinTable ) {
 		for ( i = 0; i < skinTableSize; i++ ) {
 			if ( skinTable[i].thresholds ) {
