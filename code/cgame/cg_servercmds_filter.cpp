@@ -262,6 +262,35 @@ static qboolean CG_StatementToken(const char **text, char *tok)
 
 /*
 ====================
+CG_IsWidgetCommandAllowed
+
+globalwidgetcommand <widget> <event> [args]: a widget event that gives a button
+a command to run, or links a widget to a cvar that it then writes, is checked
+as the command or the set would be
+====================
+*/
+static qboolean CG_IsWidgetCommandAllowed(const char *p)
+{
+    char tok[MAX_STRING_CHARS];
+
+    // the widget's name, then the event's
+    if (!CG_StatementToken(&p, tok) || !CG_StatementToken(&p, tok)) {
+        return qtrue;
+    }
+
+    if (!Q_stricmp(tok, "stuffcommand")) {
+        return qfalse;
+    }
+
+    if (!Q_stricmp(tok, "linkcvar")) {
+        return CG_StatementToken(&p, tok) && CG_IsSetVariableAllowed(tok, 0);
+    }
+
+    return qtrue;
+}
+
+/*
+====================
 CG_IsStatementAllowed
 
 Returns whether or not the statement is filtered
@@ -353,6 +382,10 @@ qboolean CG_IsStatementAllowed(char *cmd)
             // normal command
             //
             if (!CG_IsCommandAllowed(name)) {
+                return qfalse;
+            }
+
+            if (!Q_stricmp(name, "globalwidgetcommand") && !CG_IsWidgetCommandAllowed(p)) {
                 return qfalse;
             }
         }
