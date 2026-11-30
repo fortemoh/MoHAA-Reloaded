@@ -345,6 +345,12 @@ void CL_ParseSnapshot( msg_t *msg ) {
 	} else {
 		MSG_ReadDeltaPlayerstate( msg, NULL, &newSnap.ps, cls.serverFrameTime);
 	}
+
+	// the player's client number indexes the per-client tables (the HUD's, cgame's): its field holds up to 255
+	if ( newSnap.ps.clientNum < 0 || newSnap.ps.clientNum >= MAX_CLIENTS ) {
+		Com_Error( ERR_DROP, "CL_ParseSnapshot: Invalid client number %d.", newSnap.ps.clientNum );
+		return;
+	}
 	// get normalized flags
 	newSnap.ps.pm_flags = CPT_NormalizePlayerStateFlags(newSnap.ps.net_pm_flags);
 	newSnap.ps.iViewModelAnim = CPT_NormalizeViewModelAnim(newSnap.ps.iNetViewModelAnim);

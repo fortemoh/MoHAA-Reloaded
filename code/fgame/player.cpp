@@ -9990,6 +9990,21 @@ void Player::Disconnect(void)
     //     }
 }
 
+/*
+====================
+IsVoteTextSafe
+
+Added: a vote's command runs in the server's command buffer when the vote
+passes, so the text a player gives must not end it and start another, as a
+';', a line break or a block comment would (the buffer starts a new command
+right after a block comment's end).
+====================
+*/
+static bool IsVoteTextSafe(const char *text)
+{
+    return !strpbrk(text, ";\n\r") && !strstr(text, "/*");
+}
+
 void Player::CallVote(Event *ev)
 {
     str arg1;
@@ -10058,7 +10073,7 @@ void Player::CallVote(Event *ev)
     }
 
     if (!atoi(arg1.c_str())) {
-        if (strchr(arg1.c_str(), ';') || strchr(arg2.c_str(), ';')) {
+        if (!IsVoteTextSafe(arg1.c_str()) || !IsVoteTextSafe(arg2.c_str())) {
             HUDPrint(va("%s\n", gi.LV_ConvertString("Invalid vote string.")));
             return;
         }
@@ -10217,7 +10232,7 @@ void Player::CallVote(Event *ev)
             );
             break;
         case VOTE_OPTION_TEXT:
-            if (strchr(arg2.c_str(), ';')) {
+            if (!IsVoteTextSafe(arg2.c_str())) {
                 HUDPrint(va("%s\n", gi.LV_ConvertString("Invalid vote text entered.")));
                 return;
             }
