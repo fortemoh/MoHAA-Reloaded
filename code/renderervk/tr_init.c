@@ -1991,6 +1991,10 @@ void RE_Shutdown( qboolean destroyWindow ) {
 	ri.Cmd_RemoveCommand ("gfxinfo");
 	ri.Cmd_RemoveCommand( "modelist" );
 	ri.Cmd_RemoveCommand( "shaderstate" );
+	ri.Cmd_RemoveCommand( "farplane_info" );
+	ri.Cmd_RemoveCommand( "r_infostaticmodels" );
+	ri.Cmd_RemoveCommand( "r_infoworldtris" );
+	ri.Cmd_RemoveCommand( "ter_crater" );
 
 
 	if ( tr.registered ) {
