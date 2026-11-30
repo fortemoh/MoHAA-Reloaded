@@ -3678,8 +3678,7 @@ static uint32_t VK_UploadGeometry( VkCommandBuffer cmd, const drawGeometry_t *ge
 	byte *data;
 	int i;
 
-	// the passes of a multi-pass shader: same positions, usually the same
-	// indexes (not for the dlight pass)
+	// the passes of a multi-pass shader: same positions and indexes
 	sameXyz = geometry->version && vk_lastGeometry.epoch == vk_vertexEpoch && vk_lastGeometry.version == geometry->version
 		&& vk_lastGeometry.xyz == geometry->xyz && vk_lastGeometry.xyzStride == geometry->xyzStride
 		&& vk_lastGeometry.numVertexes == numVertexes;
@@ -3758,8 +3757,6 @@ static uint32_t VK_UploadGeometry( VkCommandBuffer cmd, const drawGeometry_t *ge
 		vk_lastGeometry.buffer = buffers[0];
 		vk_lastGeometry.xyzOffset = offsets[0];
 		if ( !sameIndexes ) {
-			// the indexes of this draw; the dlight pass's hit indexes
-			// replace the batch's, which the following passes don't use
 			vk_lastGeometry.indexes = indexes;
 			vk_lastGeometry.numIndexes = numIndexes;
 			vk_lastGeometry.indexOffset = indexOffset;

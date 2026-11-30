@@ -850,6 +850,14 @@ static void VK_CreateLogicalDevice( void ) {
 		}
 	}
 
+	qvkSetHdrMetadataEXT = NULL;
+	if ( vko.metadata ) {
+		qvkSetHdrMetadataEXT = (PFN_vkSetHdrMetadataEXT)qvkGetDeviceProcAddr( vk.device, "vkSetHdrMetadataEXT" );
+		if ( !qvkSetHdrMetadataEXT ) {
+			vko.metadata = qfalse;
+		}
+	}
+
 	qvkGetDeviceQueue( vk.device, vk.queueFamily, 0, &vk.queue );
 
 	qvkGetCalibratedTimestampsKHR = NULL;

@@ -8054,7 +8054,8 @@ selects the sample count (see Implementation notes).
   which gives the draws a version (`drawGeometry_t::version`), and a draw
   with the same version, positions pointer, stride and vertex count as the
   previous one binds the copy made for it (the indexes too when they are
-  the same array and count; the dlight pass has its own). The copy is valid
+  the same array and count; the dlight pass draws without a version, as its
+  hit indexes change in one array). The copy is valid
   until the frame's vertex buffer is reused from its start (new frame,
   mid-frame flush). A constant color, and the texture coordinates of a
   unit that isn't used (the positions, which the shader ignores), are read
