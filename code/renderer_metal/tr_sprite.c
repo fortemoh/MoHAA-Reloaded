@@ -57,7 +57,7 @@ sprite_t *SPR_RegisterSprite(const char *name)
 }
 
 // CULL_OUT when all four corners are outside one of the view's side planes: the GPU would clip the whole quad
-// (sprites are never depth clamped, RB_DepthClampBatch). It returned CULL_CLIP there, which RB_DrawSprite doesn't
+// (sprites are never depth clamped, RB_DepthClampBatch). Only for sprites drawn with the view's projection. It returned CULL_CLIP there, which RB_DrawSprite doesn't
 // test, so no sprite was ever culled. The far plane (farplane_cull's extra frustum) is left out: the projection's
 // zFar can lie beyond it, so a sprite past it still draws, as before
 static int CullSprite(const vec3_t* points) {
@@ -174,7 +174,9 @@ void RB_DrawSprite( const refSprite_t *spr ) {
     points[2][2] = spr->origin[2] - up[2] - right[2];
     points[3][2] = spr->origin[2] - up[2] + right[2];
 
-	if (CullSprite(points) == CULL_OUT) {
+	// the frustum is the view's projection; a depth-hacked sprite (the first-person weapon's flash) is drawn with the
+	// weapon's own (RB_DepthHackProjection), 80 degrees whatever cg_fov is: wider than the view's below cg_fov 80
+	if (!(spr->renderfx & RF_DEPTHHACK) && CullSprite(points) == CULL_OUT) {
 		return;
 	}
 
