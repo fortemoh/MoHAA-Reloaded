@@ -1002,6 +1002,26 @@ static void RB_Sphere_DrawDebugLine(const spherel_t *thislight, float falloff, c
     mbPopMatrix();
 }
 
+/*
+Whether a light that needs a trace is hidden from the entity by the world. Asked only once the light
+would add something (its falloff and, for a spot light, its side): the trace is the costly test and
+the cheap ones go first. The trace has no other effect, so the lights each entity gets are the same
+*/
+static qboolean RB_Sphere_LightBlocked(const spherel_t *thislight)
+{
+    trace_t trace;
+
+    if (!thislight->needs_trace) {
+        return qfalse;
+    }
+
+    ri.CM_BoxTrace(
+        &trace, backEnd.currentSphere->traceOrigin, thislight->origin, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, 0
+    );
+
+    return trace.fraction < 1 ? qtrue : qfalse;
+}
+
 static void RB_Sphere_AddSpotLight(const spherel_t *thislight)
 {
     vec3_t lightorigin;
@@ -1050,6 +1070,10 @@ static void RB_Sphere_AddSpotLight(const spherel_t *thislight)
         MatrixTransformVectorRight(backEnd.currentEntity->e.axis, thislight->spot_dir, newdir);
         dot = -DotProduct(newlight, newdir);
         if (dot > 0) {
+            if (RB_Sphere_LightBlocked(thislight)) {
+                return;
+            }
+
             fMinDist = sqrt(
                 Square(newlight[0] + newdir[0] * dot) + Square(newlight[1] + newdir[1] * dot)
                 + Square(newlight[2] + newdir[2] * dot)
@@ -1101,24 +1125,6 @@ static void RB_Sphere_AddLight(const spherel_t *thislight)
         return;
     }
 
-    if (thislight->needs_trace) {
-        trace_t trace;
-        ri.CM_BoxTrace(
-            &trace,
-            backEnd.currentSphere->traceOrigin,
-            thislight->origin,
-            vec3_origin,
-            vec3_origin,
-            0,
-            CONTENTS_SOLID,
-            0
-        );
-
-        if (trace.fraction < 1) {
-            return;
-        }
-    }
-
     if (!thislight->spot_light) {
         reallightinfo_t *pLight;
         float            fDist;
@@ -1131,6 +1137,10 @@ static void RB_Sphere_AddLight(const spherel_t *thislight)
         intensity = fabs(thislight->intensity) * 7500.0;
         falloff   = 1.f / VectorLengthSquared(newlight) * intensity;
         if (falloff >= 5.0) {
+            if (RB_Sphere_LightBlocked(thislight)) {
+                return;
+            }
+
             RB_Sphere_DrawDebugLine(thislight, falloff, lightline);
 
             if (backEnd.currentSphere->numRealLights < MAX_REAL_LIGHTS) {

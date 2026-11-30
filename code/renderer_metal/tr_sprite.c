@@ -56,10 +56,14 @@ sprite_t *SPR_RegisterSprite(const char *name)
 	return 0;
 }
 
+// CULL_OUT when all four corners are outside one of the view's side planes: the GPU would clip the whole quad
+// (sprites are never depth clamped, RB_DepthClampBatch). It returned CULL_CLIP there, which RB_DrawSprite doesn't
+// test, so no sprite was ever culled. The far plane (farplane_cull's extra frustum) is left out: the projection's
+// zFar can lie beyond it, so a sprite past it still draws, as before
 static int CullSprite(const vec3_t* points) {
 	int i, j;
 
-	for (i = 0; i < backEnd.viewParms.fog.extrafrustums + 4; i++) {
+	for (i = 0; i < 4; i++) {
 		for (j = 0; j < 4; j++) {
 			if (DotProduct(points[j], backEnd.viewParms.frustum[i].normal) - backEnd.viewParms.frustum[i].dist > 0.0f) {
 				break;
@@ -67,7 +71,7 @@ static int CullSprite(const vec3_t* points) {
 		}
 
 		if (j == 4) {
-			return CULL_CLIP;
+			return CULL_OUT;
 		}
 	}
 

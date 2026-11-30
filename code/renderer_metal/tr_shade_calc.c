@@ -1755,7 +1755,6 @@ void RB_CalcAlphaFromDotView(unsigned char* colors, float alphaMin, float alphaM
 
         u.f = DotProduct(viewInModel, tess.normal[i]);
         u.f = fabs(u.f);
-        ri.Printf(PRINT_ALL, "normal: %f %f %f  dot: %f  i %d\n", tess.normal[i][0], tess.normal[i][1], tess.normal[i][2], u.f, i);
 
 		u.f = ((alphaMax - alphaMin) * u.f + alphaMin) * 255.0;
         u.f = u.f - (float)(~((int)(u.f - 255.0) >> 31) & (int)(u.f - 255.0));
