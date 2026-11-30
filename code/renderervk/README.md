@@ -7904,7 +7904,9 @@ selects the sample count (see Implementation notes).
     the thread. The floating strings add polys to the scene
     (`RE_AddPolyToScene`): the front end's, not recorded. A font's shader
     is loaded by the front end before its string is recorded (files, the
-    hunk), with the thread idle.
+    hunk), with the thread idle, and every loaded font's again at a
+    registration (`R_ReloadFontShaders`), after the map load made them
+    stale: the thread draws the strings of a kept 2D list.
   - `RE_SetRenderTime` is a command too (`RB_SetRenderTime`: the 2D shader
     time, and the ghost textures' update and upload, on the thread).
   - Anything else that touches the back end's or Vulkan's state from the

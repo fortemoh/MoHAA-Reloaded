@@ -511,6 +511,26 @@ fontheader_t* R_LoadFont(const char* name) {
     return header;
 }
 
+/*
+=============
+R_ReloadFontShaders
+
+At a registration (RE_BeginRegistration), once the shaders are made again:
+every font's shaders, which the map load left to be loaded again
+(r_sequencenumber), loaded here on the main thread with the render thread
+idle. Not at a string's draw: with r_smp the render thread draws the
+strings of a kept 2D list, and R_FindShader is the main thread's
+=============
+*/
+void R_ReloadFontShaders(void)
+{
+    int i;
+
+    for (i = 0; i < s_numLoadedFonts_sgl; i++) {
+        R_LoadFontShader(&s_loadedFonts_sgl[i]);
+    }
+}
+
 void R_LoadFontShader(fontheader_sgl_t* font)
 {
     int i;
