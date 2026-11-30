@@ -280,12 +280,10 @@ void R_AddMarkFragmentsToTerrain(
     v[7][1] = pTerPatch->y0;
     v[7][2] = pTerPatch->z0 + 510.f;
 
+	// the patch's box wholly outside one of the planes: no mark on it
 	for (i = 0; i < numPlanes; i++) {
-		pubHeight = pTerPatch->heightmap;
-		iFirstFragment = *returnedFragments;
-
 		for (j = 0; j < 8; j++) {
-			if (DotProduct(v[i], normals[i]) - dists[i] > 0.f) {
+			if (DotProduct(v[j], normals[i]) - dists[i] > 0.f) {
 				break;
 			}
 		}
@@ -298,7 +296,6 @@ void R_AddMarkFragmentsToTerrain(
 		}
 	}
 
-	pubHeight = pTerPatch->heightmap;
 	iFirstFragment = *returnedFragments;
 
 	for (i = 0; i < 8; i++) {
@@ -307,6 +304,9 @@ void R_AddMarkFragmentsToTerrain(
 			if (!iType) {
 				continue;
 			}
+
+			// the square's corner heights: the 9x9 heightmap is by rows of y (cm_terrain.c, tr_terrain.c)
+			pubHeight = pTerPatch->heightmap + j * 9 + i;
 
 			v[0][0] = (i << 6) + pTerPatch->x0;
 			v[0][1] = (j << 6) + pTerPatch->y0;

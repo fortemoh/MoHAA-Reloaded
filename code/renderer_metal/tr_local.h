@@ -2575,6 +2575,7 @@ extern	int		max_polyverts;
 extern	int		max_termarks;
 
 extern	backEndData_t	*backEndData;	// the second one may not be allocated
+extern	int		r_numsprites;		// backEndData->sprites' this frame (tr_scene.c)
 
 extern	volatile renderCommandList_t	*renderCommandList;
 

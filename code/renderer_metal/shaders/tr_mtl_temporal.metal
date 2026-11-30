@@ -125,8 +125,10 @@ static float MB_Luma( float3 c )
 	return dot( c, float3( 0.299f, 0.587f, 0.114f ) );
 }
 
-// the history at pos (in target pixels): Catmull-Rom over 4x4 texels, as five bilinear taps (its corners left out)
-static float3 MB_HistoryAt( texture2d<float> history, float2 pos, float2 invSize )
+// the history at pos (in target pixels): Catmull-Rom over 4x4 texels, as five bilinear taps (its corners left out).
+// The taps stay between lo and hi, the view's first and last texel centers: outside the view the history holds
+// nothing, so its edge repeats there, as the current frame's tile does (with the whole target, clamp_to_edge's own)
+static float3 MB_HistoryAt( texture2d<float> history, float2 pos, float2 invSize, float2 lo, float2 hi )
 {
 	constexpr sampler bilinear( filter::linear, address::clamp_to_edge );
 	float2 t1 = floor( pos - 0.5f ) + 0.5f;
@@ -136,9 +138,9 @@ static float3 MB_HistoryAt( texture2d<float> history, float2 pos, float2 invSize
 	float2 w2 = f * ( 0.5f + f * ( 2.0f - 1.5f * f ) );
 	float2 w3 = f * f * ( -0.5f + 0.5f * f );
 	float2 w12 = w1 + w2;
-	float2 p0 = ( t1 - 1.0f ) * invSize;
-	float2 p3 = ( t1 + 2.0f ) * invSize;
-	float2 p12 = ( t1 + w2 / w12 ) * invSize;
+	float2 p0 = clamp( t1 - 1.0f, lo, hi ) * invSize;
+	float2 p3 = clamp( t1 + 2.0f, lo, hi ) * invSize;
+	float2 p12 = clamp( t1 + w2 / w12, lo, hi ) * invSize;
 	float wa = w12.x * w0.y, wb = w0.x * w12.y, wc = w12.x * w12.y, wd = w3.x * w12.y, we = w12.x * w3.y;
 	float3 c = history.sample( bilinear, float2( p12.x, p0.y ) ).rgb * wa
 		+ history.sample( bilinear, float2( p0.x, p12.y ) ).rgb * wb
@@ -245,7 +247,7 @@ kernel void mb_taa_cs( texture2d<float, access::read> scene [[texture(0)]],
 	float2 t = prevPos - 0.5f;
 	float2 tr = round( t );
 	float3 h = all( abs( t - tr ) < 1.0f / 1024.0f ) ? history.read( uint2( tr ) ).rgb
-		: MB_HistoryAt( history, prevPos, u.params.zw );
+		: MB_HistoryAt( history, prevPos, u.params.zw, float2( lo ) + 0.5f, float2( hi ) + 0.5f );
 
 	h = MB_FromYCoCg( MB_ClipToBox( boxLo, boxHi, MB_ToYCoCg( h ) ) );
 
