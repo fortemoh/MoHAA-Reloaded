@@ -1442,7 +1442,7 @@ void RB_CalcOffsetTexCoords( const float *offset, float *st )
         offsetS = r_static_shaderdata0->value;
     }
 
-	if (offset[0] != 1234567) {
+	if (offset[1] != 1234567) {
 		offsetT = offset[1];
 	} else if (backEnd.currentEntity) {
 		offsetT = backEnd.currentEntity->e.shader_data[1];

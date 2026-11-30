@@ -716,6 +716,11 @@ the menu system, sampled down from full screen distorted images
 void R_LevelShot( void ) {
 	screenshotJob_t	job;
 
+	if ( !tr.world ) {
+		ri.Printf( PRINT_ALL, "levelshot: no map loaded\n" );
+		return;
+	}
+
 	Com_Memset( &job, 0, sizeof( job ) );
 	Com_sprintf( job.fileName, sizeof( job.fileName ), "levelshots/%s.tga", tr.world->baseName );
 	job.destWidth = 128;
@@ -1659,6 +1664,10 @@ void RE_Shutdown( qboolean destroyWindow ) {
 	R_ShutdownFont();
 
 	R_ShutdownTerrain();
+
+	// the back end's frame data (R_Init, which every new renderer runs, makes it again)
+	ri.Free( backEndData );
+	backEndData = NULL;
 
 	tr.registered = qfalse;
 }

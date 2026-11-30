@@ -120,7 +120,7 @@ typedef struct {
 typedef struct {
 	short		*alloc;			// SND_GUARD silent frames, the sound, SND_GUARD silent frames
 	int			frames, channels, rate;
-	uint32_t	gen;			// 1-65535, in the handle
+	uint32_t	gen;			// 1-32767, in the handle's bits 16-30 (a handle stays a positive int)
 	int			state;			// SOUND_*, the game's
 	int			freePosted;		// the game's: its free reached the ring
 	int			ioDying;		// the IO thread's: freed, voices may still play it
@@ -2046,7 +2046,7 @@ void MacSnd_Update( void )
 		s->alloc = NULL;
 		s->state = SOUND_FREE;
 		s->freePosted = 0;
-		s->gen = s->gen == 0xffff ? 1 : s->gen + 1;
+		s->gen = s->gen == 0x7fff ? 1 : s->gen + 1;
 		snd.numSounds--;
 		snd.freeSlots[snd.numFreeSlots++] = snd.freeing[i];
 		snd.freeing[i] = snd.freeing[--snd.numFreeing];

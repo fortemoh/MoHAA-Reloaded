@@ -717,6 +717,19 @@ static void test_free( void )
 	MacSnd_Update();
 	MacSnd_GetStats( &st );
 	check( st.sounds == 0 && out[0] == 0.0f, "with the stop fade off: cut and freed in the same callback" );
+
+	// a slot's generation wraps within the handle's 15 bits: past 32767 frees a handle stayed negative and dead
+	silent = 0;
+	for ( f = 0; f < 70000; f++ ) {
+		snd = MacSnd_CreateSound( NULL, 100, 1, 48000 );
+		silent += snd <= 0 || !MacSnd_SoundData( snd ) || ( snd & 0xffff ) != ( other & 0xffff );
+		MacSnd_FreeSound( snd );
+		render( out, 64 );
+		MacSnd_Update();
+	}
+	MacSnd_GetStats( &st );
+	check( !silent && st.sounds == 0, "70000 sounds in one slot, one after another: every handle positive and live (%d not)",
+		silent );
 	MacSnd_Shutdown();
 }
 

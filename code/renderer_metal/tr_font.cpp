@@ -55,6 +55,11 @@ void R_ShutdownFont() {
         header_sgl = &s_loadedFonts_sgl[i];
         memset(header_sgl, 0, sizeof(*header_sgl));
     }
+
+    // Added: emptied, so the next renderer loads its fonts into the same slots
+    // (every user loads them again after a vid_restart)
+    s_numLoadedFonts = 0;
+    s_numLoadedFonts_sgl = 0;
 }
 
 void R_SetFontHeightScale(float scale)
@@ -146,7 +151,7 @@ fontheader_sgl_t* R_LoadFont_sgl(const char* name)
         }
     }
 
-    if (s_numLoadedFonts >= MAX_LOADED_FONTS)
+    if (s_numLoadedFonts_sgl >= MAX_LOADED_FONTS)
     {
         ri.Printf(PRINT_WARNING, "LoadFont: Too many fonts loaded!  Couldn't load %s\n", name);
         return NULL;
