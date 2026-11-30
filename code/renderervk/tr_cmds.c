@@ -391,6 +391,8 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	// the window's size for this frame, read here on the main thread (r_smp:
 	// the render thread makes the swapchain)
 	vk_update_window();
+	// GPU skinning turned on since the frame before
+	R_SkinBeginFrame();
 
 	// the UI also draws between frames (when a menu is pushed): drawn before
 	// the frame begins, as each of those draws was

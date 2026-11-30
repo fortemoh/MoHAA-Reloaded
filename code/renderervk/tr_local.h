@@ -2321,6 +2321,7 @@ void R_ClearSkelMeshes( void );
 int R_SkinPasses( const shader_t *shader );
 void R_SkinRegisterModel( const model_t *mod );
 void R_SkinRegisteredModels( void );
+void R_SkinBeginFrame( void );
 qboolean RB_SkinSurface( skelSurfaceGame_t *sf, int mesh, int render_count );
 void RB_SkinDraw( drawGeometry_t *geometry );
 

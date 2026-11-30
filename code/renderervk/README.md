@@ -8001,6 +8001,9 @@ selects the sample count (see Implementation notes).
     order and no more than it takes, in the entity's `sphereLights`; how
     the scene is lit is decided with it (`R_SphereSetupScene`). A debug
     build running the old choice beside it found every light the same.
+  - The skin data (2026-11-30): the table is added to on the main thread
+    only, with the thread idle (`R_SkinTiki`), at a model's registration;
+    the back end only finds, and draws a model without on the CPU.
 - **Mid-frame flush.** `vk_read_pixels`, and uploads that don't fit in the
   staging buffer, submit what the frame recorded so far, wait for it and
   continue in the same command buffers (a new main-buffer "segment").
@@ -8437,8 +8440,10 @@ selects the sample count (see Implementation notes).
   of its surfaces has a shader that can be skinned on the GPU (`R_SkinPasses`), and
   those registered before the map load at the end of the registration
   (`R_SkinRegisteredModels`): its first draw used to add it, 0.6 ms more
-  than GL1 in that frame for a player model; the first draw still adds
-  what that missed (a custom shader). Everything is forgotten at each map
+  than GL1 in that frame for a player model; the back end only finds it
+  now, so what that misses (a model shown before a map is loaded) is
+  skinned on the CPU, and `r_gpuSkinning` turned on during a map adds the
+  registered models' at the next frame (`R_SkinBeginFrame`). Everything is forgotten at each map
   load (`R_ClearSkinData`, after `vk_finish`), which comes before the
   models the map's cgame registers. What changes every
   frame goes into the frame data, a 2 MB host-visible buffer per frame
