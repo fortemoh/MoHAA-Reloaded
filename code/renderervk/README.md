@@ -7535,7 +7535,8 @@ selects the sample count (see Implementation notes).
     system after showing and toggling (SDL 2 did that inside). The modes
     listed come from `SDL_GetFullscreenDisplayModes`: under Wayland the
     output's own and SDL's emulated ones, fewer than Xwayland's list. The
-    swapchain size is `SDL_GetWindowSizeInPixels`.
+    swapchain size is `SDL_GetWindowSizeInPixels`, read on the main thread
+    once a frame (`vk_update_window`, see Render thread).
   - Native Wayland: SDL 3 picks it on a Wayland desktop whose compositor
     has fifo-v1 (KWin 6.6 has); the mouse's relative motion then comes
     straight from KWin's relative pointer (`dx_unaccel`), without
@@ -7903,7 +7904,9 @@ selects the sample count (see Implementation notes).
     the thread. The floating strings add polys to the scene
     (`RE_AddPolyToScene`): the front end's, not recorded. A font's shader
     is loaded by the front end before its string is recorded (files, the
-    hunk), with the thread idle.
+    hunk), with the thread idle, and every loaded font's again at a
+    registration (`R_ReloadFontShaders`), after the map load made them
+    stale: the thread draws the strings of a kept 2D list.
   - `RE_SetRenderTime` is a command too (`RB_SetRenderTime`: the 2D shader
     time, and the ghost textures' update and upload, on the thread).
   - Anything else that touches the back end's or Vulkan's state from the
@@ -7982,6 +7985,25 @@ selects the sample count (see Implementation notes).
     face, a world batch with a model's modelview). Serialising the
     hand-over (a test cvar that waited right after it) showed no
     differences, so the race was in the overlap.
+  - The window (2026-11-30): SDL's window calls are the main thread's.
+    `VKimp_EndFrame` (the gamma ramp with the focus, a fullscreen toggle)
+    runs at `RE_EndFrame`, not in `RB_SwapBuffers`, and waits for the
+    thread before a toggle. The window's size in pixels is read for the
+    thread once a frame (`vk_update_window` at `BeginFrame`,
+    `VK_GetDrawableSize`), its properties, for the HDR state, with its
+    surface.
+  - Sphere lights (2026-11-30, `r_fastentlight 0`): the back end traced
+    each lit entity's sun and lights (`CM_BoxTrace`, as the flares did)
+    and walked the leaves with `light_reference_count`, which
+    `R_GatherLightSources` uses on the main thread. The front end chooses
+    them now, after the view's surfaces are made (`R_SphereLights`): the
+    sun's trace and the lights that light the entity, in the back end's
+    order and no more than it takes, in the entity's `sphereLights`; how
+    the scene is lit is decided with it (`R_SphereSetupScene`). A debug
+    build running the old choice beside it found every light the same.
+  - The skin data (2026-11-30): the table is added to on the main thread
+    only, with the thread idle (`R_SkinTiki`), at a model's registration;
+    the back end only finds, and draws a model without on the CPU.
 - **Mid-frame flush.** `vk_read_pixels`, and uploads that don't fit in the
   staging buffer, submit what the frame recorded so far, wait for it and
   continue in the same command buffers (a new main-buffer "segment").
@@ -8418,8 +8440,10 @@ selects the sample count (see Implementation notes).
   of its surfaces has a shader that can be skinned on the GPU (`R_SkinPasses`), and
   those registered before the map load at the end of the registration
   (`R_SkinRegisteredModels`): its first draw used to add it, 0.6 ms more
-  than GL1 in that frame for a player model; the first draw still adds
-  what that missed (a custom shader). Everything is forgotten at each map
+  than GL1 in that frame for a player model; the back end only finds it
+  now, so what that misses (a model shown before a map is loaded) is
+  skinned on the CPU, and `r_gpuSkinning` turned on during a map adds the
+  registered models' at the next frame (`R_SkinBeginFrame`). Everything is forgotten at each map
   load (`R_ClearSkinData`, after `vk_finish`), which comes before the
   models the map's cgame registers. What changes every
   frame goes into the frame data, a 2 MB host-visible buffer per frame

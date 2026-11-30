@@ -2062,6 +2062,9 @@ void RE_BeginRegistration(glconfig_t* glconfigOut) {
 
 	R_PrebuildReset();
 	R_SetupShaders();
+	// the fonts' shaders again, here: r_smp's render thread draws kept 2D
+	// lists' strings
+	R_ReloadFontShaders();
 	R_InitLensFlare();
 	R_LevelMarksInit();
 

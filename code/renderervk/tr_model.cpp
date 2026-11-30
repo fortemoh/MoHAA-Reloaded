@@ -283,7 +283,7 @@ static qhandle_t R_RegisterModelInternal(const char *name, qboolean bBeginTiki, 
             if (mod->d.tiki) {
                 mod->type = MOD_TIKI;
                 R_RegisterShaders(mod);
-                // its skin data now, not at its first draw
+                // its skin data now: the back end only finds it
                 R_SkinRegisterModel(mod);
 
                 if (bBeginTiki) {

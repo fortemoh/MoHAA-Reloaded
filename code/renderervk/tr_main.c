@@ -1817,6 +1817,9 @@ void R_RenderView (viewParms_t *parms) {
 
 	// the lens flares' traces for this view, for the back end
 	R_FlareTraces();
+	// and the sun and lights of the entities it lights by sphere, chosen
+	// with traces too
+	R_SphereLights(firstDrawSurf);
 
     R_SortDrawSurfs(
 		tr.refdef.drawSurfs + firstDrawSurf, tr.refdef.numDrawSurfs - firstDrawSurf,
