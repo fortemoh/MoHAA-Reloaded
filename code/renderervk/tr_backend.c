@@ -945,14 +945,10 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 		}
 		else if (backEnd.currentEntity->e.tiki)
 		{
-			if (shader->needsLGrid
-				|| shader->needsLSpherical && r_fastentlight->integer
-				|| !r_drawspherelights->integer)
-			{
-				backEnd.currentSphere->TessFunction = RB_CalcLightGridColor;
-				RB_Grid_SetupEntity();
-			}
-			else if (shader->needsLSpherical)
+			// lit by sphere as the scene was fixed when made, as the front end
+			// found it choosing the entity's lights (R_SphereSetupScene,
+			// R_SphereLights)
+			if (R_SphereLitSurface(&backEnd.refdef, shader, backEnd.currentEntity))
 			{
 				if (backEnd.refdef.rdflags & RDF_HUD)
 				{
@@ -981,6 +977,11 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 					backEnd.currentSphere->TessFunction = NULL;
 					RB_Sphere_SetupEntity();
 				}
+			}
+			else if (shader->needsLGrid || shader->needsLSpherical || !r_drawspherelights->integer)
+			{
+				backEnd.currentSphere->TessFunction = RB_CalcLightGridColor;
+				RB_Grid_SetupEntity();
 			}
 		}
 

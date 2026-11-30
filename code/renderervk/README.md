@@ -7992,6 +7992,15 @@ selects the sample count (see Implementation notes).
     thread once a frame (`vk_update_window` at `BeginFrame`,
     `VK_GetDrawableSize`), its properties, for the HDR state, with its
     surface.
+  - Sphere lights (2026-11-30, `r_fastentlight 0`): the back end traced
+    each lit entity's sun and lights (`CM_BoxTrace`, as the flares did)
+    and walked the leaves with `light_reference_count`, which
+    `R_GatherLightSources` uses on the main thread. The front end chooses
+    them now, after the view's surfaces are made (`R_SphereLights`): the
+    sun's trace and the lights that light the entity, in the back end's
+    order and no more than it takes, in the entity's `sphereLights`; how
+    the scene is lit is decided with it (`R_SphereSetupScene`). A debug
+    build running the old choice beside it found every light the same.
 - **Mid-frame flush.** `vk_read_pixels`, and uploads that don't fit in the
   staging buffer, submit what the frame recorded so far, wait for it and
   continue in the same command buffers (a new main-buffer "segment").
