@@ -264,4 +264,26 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(findConfig(homes: [root.appendingPathComponent("none")], game: .alliedAssault))
         XCTAssertEqual(readConfig(bt)?["name"], "c")
     }
+
+    func testSettingsWrittenPrivately() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("mohl-private-test-\(UUID().uuidString)")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let url = root.appendingPathComponent("mohlauncher.json")
+        func mode() throws -> Int { (try fm.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? -1 }
+
+        try writePrivately(Data("first".utf8), to: url)
+        XCTAssertEqual(try mode(), 0o600)
+        XCTAssertEqual(try Data(contentsOf: url), Data("first".utf8))
+        // one an older launcher left readable by others is replaced by a private one
+        try Data("old".utf8).write(to: url, options: .atomic)
+        try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        try writePrivately(Data("second".utf8), to: url)
+        XCTAssertEqual(try mode(), 0o600)
+        XCTAssertEqual(try Data(contentsOf: url), Data("second".utf8))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: root.path), ["mohlauncher.json"], "no temporary file left")
+        // a folder that isn't there: an error, and nothing written
+        XCTAssertThrowsError(try writePrivately(Data("x".utf8), to: root.appendingPathComponent("none/mohlauncher.json")))
+    }
 }

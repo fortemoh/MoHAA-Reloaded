@@ -476,6 +476,33 @@ public struct LauncherSettings: Codable {
     }
 }
 
+/// Writes the file readable by its owner only from its first byte (mohlauncher.json holds passwords): a new file
+/// beside it, created 0600, then renamed over it, as Data's atomic write does with the default permissions
+public func writePrivately(_ data: Data, to url: URL) throws {
+    let temp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
+    let fd = open(temp.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+    guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    var failure: Int32 = 0
+    data.withUnsafeBytes { bytes in
+        var done = 0
+        while done < bytes.count {
+            let n = write(fd, bytes.baseAddress! + done, bytes.count - done)
+            if n < 0 {
+                if errno == EINTR { continue }
+                failure = errno
+                return
+            }
+            done += n
+        }
+    }
+    if close(fd) != 0, failure == 0 { failure = errno }
+    if failure == 0, rename(temp.path, url.path) != 0 { failure = errno }
+    if failure != 0 {
+        unlink(temp.path)
+        throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO)
+    }
+}
+
 /// The rows the server list has, the built-in servers' among them: no more are kept, so it never scrolls
 public let listRows = 4
 

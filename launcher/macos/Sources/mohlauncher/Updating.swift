@@ -263,10 +263,18 @@ extension LauncherModel {
         Task { @MainActor in
             // The offer may be hours old, and CI may have moved on. With no answer the old one goes on: offline that's
             // the network's message, and against a replaced zip the size or the hash says try later. GitHub saying it's
-            // not newer any more ends it.
-            let fresh = await Task.detached { () -> UpdateCheck in
+            // not newer any more ends it. Cancel stops the question at once, as it stops the download (GitHub's
+            // answers may each take their whole timeout on a stalled network).
+            let check = Task.detached { () -> UpdateCheck in
                 await checkRelease(installed: stale.installed, fetch: fetch)
-            }.value
+            }
+            flags.whenStopped { check.cancel() }
+            let fresh = await check.value
+            flags.whenStopped(nil)
+            if flags.stopped {
+                finishUpdate(.failure(UpdateError.cancelled), offer: stale, folder: folder)
+                return
+            }
             let offer: UpdateOffer
             switch fresh {
             case .newer(let newer): offer = newer

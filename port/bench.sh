@@ -79,8 +79,9 @@ run)
 		watchdog 300 "$OMM_PORT/run.sh" "$FLAVOR" "${VIDEO[@]}" +set com_maxfps 0 \
 			+set cl_timedemoLog "bench/$FLAVOR-$n.txt" +set nextdemo quit \
 			${EXTRA[@]+"${EXTRA[@]}"} +set timedemo 1 +demo "$DEMO" > "$LOGDIR/$FLAVOR-$n.log" 2>&1 || true
-		result="$(grep -E '^[0-9]+ frames ' "$LOGDIR/$FLAVOR-$n.log" | tail -1)"
-		work="$(grep -E '^timedemo work: ' "$LOGDIR/$FLAVOR-$n.log" | tail -1 | sed 's/^timedemo //')"
+		# (no match is a failed run, said below: not an exit under pipefail)
+		result="$(grep -E '^[0-9]+ frames ' "$LOGDIR/$FLAVOR-$n.log" | tail -1)" || true
+		work="$(grep -E '^timedemo work: ' "$LOGDIR/$FLAVOR-$n.log" | tail -1 | sed 's/^timedemo //')" || true
 		pct="$(work_pct "$FRAMELOG")"
 		if [ -n "$pct" ]; then FRAMELOGS+=("$FRAMELOG"); fi
 		echo "$FLAVOR run $n: ${result:-FAILED (see $LOGDIR/$FLAVOR-$n.log)}${work:+ | $work}${pct:+ | p50/p95/p99/p99.9/max $pct}"
@@ -104,7 +105,7 @@ trace)
 	sleep 4                       # let the recording start
 	watchdog 60 "$OMM_PORT/run.sh" "$FLAVOR" "${VIDEO[@]}" +set com_maxfps 0 +set nextdemo quit \
 		+set timedemo 1 +demo "$DEMO" > "$LOGDIR/$FLAVOR-trace.log" 2>&1 || true
-	traced="$(grep -E '^[0-9]+ frames ' "$LOGDIR/$FLAVOR-trace.log" | tail -1)"
+	traced="$(grep -E '^[0-9]+ frames ' "$LOGDIR/$FLAVOR-trace.log" | tail -1)" || true	# (none: FAILED, below)
 	echo "$FLAVOR traced run: ${traced:-FAILED (see $LOGDIR/$FLAVOR-trace.log)}"
 	# the traced run's duration and frame count locate the timedemo inside the trace
 	demo_secs="$(echo "$traced" | sed -E 's|^[0-9]+ frames ([0-9.]+) seconds.*|\1|')"

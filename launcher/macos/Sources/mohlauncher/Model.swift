@@ -513,9 +513,8 @@ final class LauncherModel: ObservableObject {
         guard let data = try? encoder.encode(settings) else { return }
         let url = folder.appendingPathComponent(LauncherModel.settingsFile)
         do {
-            try data.write(to: url, options: .atomic)
-            // it holds passwords
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            // it holds passwords: never readable by others, not even while it's written
+            try writePrivately(data, to: url)
             unwritable = false
         } catch {
             unwritable = true

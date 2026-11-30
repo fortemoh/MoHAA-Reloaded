@@ -45,42 +45,15 @@ function(finish_macos_app)
         COMMAND ${CMAKE_COMMAND} -E make_directory ${RESOURCES_DIR}
         COMMAND ${CMAKE_COMMAND} -E copy ${MACOS_ICON_PATH} ${RESOURCES_DIR})
 
-    # Seal the installed bundle with an ad-hoc signature (the Developer ID path below signs instead), and check
-    # the seal (game.dylib and cgame.dylib inside it, basegame.cmake). No hardened runtime: its library validation
-    # refuses ad-hoc-signed libraries (no team ID), which the app's own are.
-    if("$ENV{APPLE_CERTIFICATE_ID}" STREQUAL "")
-        install(CODE "
-            set(APP \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${INSTALL_BINDIR_FULL}/${CLIENT_BINARY}.app\")
-            execute_process(COMMAND codesign --force --sign - \"\${APP}\" COMMAND_ERROR_IS_FATAL ANY)
-            execute_process(COMMAND codesign --verify --deep --strict \"\${APP}\" COMMAND_ERROR_IS_FATAL ANY)")
-    endif()
+    # Seal the installed bundle with an ad-hoc signature, and check the seal (game.dylib and cgame.dylib inside it,
+    # basegame.cmake). No hardened runtime: its library validation refuses ad-hoc-signed libraries (no team ID),
+    # which the app's own are. (Upstream's Developer ID signing, APPLE_CERTIFICATE_ID, is gone: it signed each
+    # target before the install put the dylibs in the bundle, and nothing here ever set it.)
+    install(CODE "
+        set(APP \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${INSTALL_BINDIR_FULL}/${CLIENT_BINARY}.app\")
+        execute_process(COMMAND codesign --force --sign - \"\${APP}\" COMMAND_ERROR_IS_FATAL ANY)
+        execute_process(COMMAND codesign --verify --deep --strict \"\${APP}\" COMMAND_ERROR_IS_FATAL ANY)")
 endfunction()
-
-if(NOT "$ENV{APPLE_CERTIFICATE_ID}" STREQUAL "")
-    list(APPEND POST_CONFIGURE_FUNCTIONS codesign)
-
-    function(codesign)
-        set(DEV_ID "Developer ID Application")
-
-        get_directory_property(INSTALL_TARGETS DIRECTORY
-            ${CMAKE_SOURCE_DIR} BUILDSYSTEM_TARGETS)
-
-        # Code sign everything that will be installed
-        foreach(TARGET IN LISTS INSTALL_TARGETS)
-            get_target_property(DESTINATION ${TARGET} INSTALL_DESTINATION)
-            if(NOT DESTINATION)
-                continue()
-            endif()
-
-            add_custom_command(TARGET ${TARGET} POST_BUILD
-                COMMAND codesign --force --deep --options runtime
-                    --entitlements ${CMAKE_SOURCE_DIR}/cmake/entitlements.plist
-                    --sign "$ENV{APPLE_CERTIFICATE_ID}"
-                    "$<TARGET_FILE:${TARGET}>"
-                COMMENT "Code Signing for macOS: $<TARGET_FILE_BASE_NAME:${TARGET}>")
-        endforeach()
-    endfunction()
-endif()
 
 set(CPACK_GENERATOR "DragNDrop")
 

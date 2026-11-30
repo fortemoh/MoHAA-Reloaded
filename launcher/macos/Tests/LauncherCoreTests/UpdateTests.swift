@@ -168,6 +168,28 @@ final class UpdateCheckTests: XCTestCase {
         }
     }
 
+    func testCheckStopsAtCancel() async {
+        // a network that never answers: Cancel ends the release check at once, not after the requests' timeouts
+        let silent: UpdateFetch = { _ in
+            try await Task.sleep(nanoseconds: 60_000_000_000)
+            return (200, Data())
+        }
+        let flags = UpdateFlags()
+        let check = Task.detached { await checkRelease(installed: "cdce4088", fetch: silent) }
+        flags.whenStopped { check.cancel() }
+        let start = Date()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { flags.stop() }
+        let result = await check.value
+        flags.whenStopped(nil)
+        XCTAssertEqual(result, .noAnswer)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5, "stopped at Cancel")
+
+        // stopped before the step began: its stop runs at once
+        var ran = false
+        flags.whenStopped { ran = true }
+        XCTAssertTrue(ran)
+    }
+
     func testFlagsStopBeforeTheFilesMoveOnly() {
         let moving = UpdateFlags()
         XCTAssertTrue(moving.beginInstall())

@@ -343,7 +343,9 @@ public final class UpdateFlags: @unchecked Sendable {
         return true
     }
 
-    func whenStopped(_ handler: (() -> Void)?) {
+    /// What a stop does to the step under way (cancels its request), run at once if it was stopped already; nil when
+    /// the step is over. One step at a time: the release check, then the download.
+    public func whenStopped(_ handler: (() -> Void)?) {
         lock.lock()
         onStop = handler
         let already = cancelled
