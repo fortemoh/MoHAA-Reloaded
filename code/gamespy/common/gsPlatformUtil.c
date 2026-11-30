@@ -63,6 +63,14 @@ typedef struct GSIResolveHostnameInfo
 ////////////////////////////////////////////////////////////////////////////////
 #if	(defined(_WIN32) || /*defined(_PS2) ||*/ defined(_UNIX) || defined (_REVOLUTION)) && !defined(GSI_NO_THREADS) && !defined(GSI_NO_ASYNC_DNS)
 
+// finishedResolving as the caller's thread reads it: on Unix an acquire load, paired with the lookup
+// thread's release store (gsiResolveHostnameThread)
+#if defined(_UNIX)
+	#define gsiResolveFinished(handle) __atomic_load_n(&(handle)->finishedResolving, __ATOMIC_ACQUIRE)
+#else
+	#define gsiResolveFinished(handle) ((handle)->finishedResolving)
+#endif
+
 ////////////////////////////////////////////////////////////////////////////////
 #if defined(_WIN32) /*|| defined(_PS2)*/
 	#if defined(_WIN32)
@@ -86,6 +94,9 @@ typedef struct GSIResolveHostnameInfo
 		{
 			// got the ip
 			handle->ip = *(unsigned int *)hostent->h_addr_list[0];
+			// 0.0.0.0 (a blocked name) would read as GSI_STILL_RESOLVING_HOSTNAME
+			if(handle->ip == GSI_STILL_RESOLVING_HOSTNAME)
+				handle->ip = GSI_ERROR_RESOLVING_HOSTNAME;
 		}
 		else
 		{
@@ -167,18 +178,23 @@ static void *gsiResolveHostnameThread(void * arg)
 //
 // NOTE: The compiler option "-lpthread" must used for this
 #if defined(_UNIX)
+#include <pthread.h>
 ////////////////////////////////////////////////////////////////////////////////
 static void gsiResolveHostnameThread(void * arg)
 {
 	GSIResolveHostnameHandle handle = (GSIResolveHostnameHandle)arg;
 	struct addrinfo hints, *result = NULL;
 	int error;
-	char *ip;
+
+	// frees the thread's resources when it ends: gsiExitThread(handle->threadID) at the end would
+	// read the handle, which the caller frees as soon as finishedResolving is set
+	pthread_detach(pthread_self());
 
 	SocketStartUp();
 
 	memset(&hints, 0, sizeof(hints));
-	hints.ai_family = PF_UNSPEC;
+	// the callers take IPv4 addresses (the result is read as a sockaddr_in)
+	hints.ai_family = AF_INET;
 	hints.ai_socktype = SOCK_STREAM;
 
 	// DNS lookup (works with pthreads)
@@ -186,14 +202,15 @@ static void gsiResolveHostnameThread(void * arg)
 
 	if (!error)
 	{
-		// first convert to character string for debug output
-		ip = inet_ntoa((*(struct sockaddr_in*)result->ai_addr).sin_addr);
+		// the address as it is: not through inet_ntoa and back, whose string is one buffer for the whole
+		// process on macOS, filled by the main thread too (ServerGetAddress)
+		handle->ip = ((struct sockaddr_in *)result->ai_addr)->sin_addr.s_addr;
 
 		gsDebugFormat(GSIDebugCat_HTTP, GSIDebugType_State, GSIDebugLevel_Comment,
-			"Resolved host '%s' to ip '%s'\n", handle->hostname, ip);
-
-		// now convert to unsigned int and store it
-		handle->ip = inet_addr(ip);
+			"Resolved host '%s'\n", handle->hostname);
+		// 0.0.0.0 (a blocked name) would read as GSI_STILL_RESOLVING_HOSTNAME
+		if(handle->ip == GSI_STILL_RESOLVING_HOSTNAME)
+			handle->ip = GSI_ERROR_RESOLVING_HOSTNAME;
 
 		// free the memory used
 		freeaddrinfo(result);
@@ -206,11 +223,10 @@ static void gsiResolveHostnameThread(void * arg)
 
 	SocketShutDown();
 
-	// finished resolving
-	handle->finishedResolving = 1;
-
-	// explicitly exit the thread to free resources
-	gsiExitThread(handle->threadID);
+	// finished resolving: the handle may be freed from here on. A release store (read by
+	// gsiResolveFinished): the caller that sees it set sees the address too, and this thread's reads
+	// of the handle are done; ARM CPUs such as Apple's may otherwise show the writes out of order
+	__atomic_store_n(&handle->finishedResolving, 1, __ATOMIC_RELEASE);
 }
 #endif //_UNIX
 ////////////////////////////////////////////////////////////////////////////////
@@ -279,7 +295,7 @@ unsigned int gsiGetResolvedIP(GSIResolveHostnameHandle handle)
 	unsigned int ip;
 
 	// check if we haven't finished
-	if(!handle->finishedResolving)
+	if(!gsiResolveFinished(handle))
 		return GSI_STILL_RESOLVING_HOSTNAME;
 
 	// save the ip
