@@ -1730,6 +1730,10 @@ game directory.
 =================
 */
 void CL_BeginDownload( const char *localName, const char *remoteName ) {
+	// the names are the server's: only a pk3, and inside the home directory
+	if ( !COM_CompareExtension( localName, ".pk3" ) || FS_CheckDirTraversal( localName ) ) {
+		Com_Error( ERR_DROP, "CL_BeginDownload: Invalid download name %s", localName );
+	}
 
 	Com_DPrintf("***** CL_BeginDownload *****\n"
 				"Localname: %s\n"
@@ -4022,22 +4026,13 @@ CL_SaveShot_f
 ==================
 */
 void CL_SaveShot_f( void ) {
-	int i;
 	char expanded[ 1024 ];
 
 	if( !cls.rendererRegistered ) {
 		return;
 	}
 
-	memcpy( expanded, "screenshot", 11 );
-
-	for( i = 1; i < Cmd_Argc(); i++ )
-	{
-		strcat( expanded, " " );
-		strcat( expanded, Cmd_Argv( i ) );
-	}
-
-	strcat( expanded, "\n" );
+	Com_sprintf( expanded, sizeof( expanded ), "screenshot %s\n", Cmd_Args() );
 
 	// hide menus
 	cls.no_menus = qtrue;

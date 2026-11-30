@@ -10017,7 +10017,7 @@ void Player::CallVote(Event *ev)
         return;
     }
 
-    if (level.m_voteTime != 0.0f) {
+    if (level.m_voteTime != 0.0f || level.m_nextVoteTime) {
         HUDPrint(va("%s\n", gi.LV_ConvertString("A vote is already in progress.")));
         return;
     }
@@ -10117,15 +10117,6 @@ void Player::CallVote(Event *ev)
                 HUDPrint(va("%s %s\n", arg2.c_str(), gi.LV_ConvertString("is not a valid player name to kick.")));
                 return;
             }
-        } else if (!Q_stricmp(arg1.c_str(), "map") && *sv_nextmap->string) {
-            level.m_voteString = va("%s %s; set next map \"%s\"", arg1.c_str(), arg2.c_str(), arg2.c_str());
-        } else {
-            level.m_voteString = va("%s %s", arg1.c_str(), arg2.c_str());
-        }
-
-        if (level.m_nextVoteTime) {
-            level.m_nextVoteTime = 0;
-            gi.SendConsoleCommand(va("%s", level.m_voteString.c_str()));
         }
 
         if (!Q_stricmp(arg1.c_str(), "g_gametype")) {
