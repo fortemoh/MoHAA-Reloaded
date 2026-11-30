@@ -1741,10 +1741,11 @@ void UIMapList::WindowGone(Event *ev)
     }
 }
 
-// (not the smaller lightmaps' copies: map picks them)
+// (not the smaller lightmaps' copies: map picks them; nor a name that would end
+// map's quoted argument, as a pk3's map can have)
 static void UI_MapListAdd(const char *map)
 {
-    if (!strstr(map, "_sml")) {
+    if (!strstr(map, "_sml") && !strpbrk(map, "\"\n\r")) {
         s_maplist->maps.push_back(map);
     }
 }
@@ -3207,6 +3208,11 @@ bool UI_ParseLoadMapinfo(Script *scr)
     size       = scr->GetInteger(false);
     scr->SkipWhiteSpace(true);
 
+    // (a pk3 can carry the file: the counts within reason, each name inside the buffer)
+    if (!loadNumber || loadNumber > 65536 || size <= 0 || size > 0x1000000) {
+        return false;
+    }
+
     allocLen          = size + sizeof(loadStrings[0]) * loadNumber + sizeof(loadTimes[0]) * loadNumber;
     loadStrings       = (char **)Z_Malloc(allocLen);
     loadTimes         = (unsigned int *)(loadStrings + loadNumber);
@@ -3217,7 +3223,11 @@ bool UI_ParseLoadMapinfo(Script *scr)
     index         = 0;
 
     do {
-        token  = scr->GetToken(true);
+        token = scr->GetToken(true);
+        if (strlen(token) >= (size_t)(loadStringsBuffer + size - pos)) {
+            UI_FreeLoadStrings();
+            return false;
+        }
         newPos = &pos[strlen(token) + 1];
         strcpy(pos, token);
         loadStrings[index] = pos;

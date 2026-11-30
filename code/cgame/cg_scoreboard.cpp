@@ -366,7 +366,7 @@ void CG_ParseScores_ver_15()
 
             if (cgs.gametype >= GT_TEAM_ROUNDS && iClientNum == -1
                 && (iClientTeam == TEAM_ALLIES || iClientTeam == TEAM_AXIS)) {
-                strcat(szString4, va(" %s", cgi.LV_ConvertString("Wins")));
+                Q_strcat(szString4, sizeof(szString4), va(" %s", cgi.LV_ConvertString("Wins")));
                 szString5[0] = 0;
             }
 
