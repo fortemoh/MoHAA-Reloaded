@@ -954,13 +954,18 @@ static VkSurfaceFormatKHR VK_ChooseSurfaceFormat( void ) {
 	if ( !numFormats ) {
 		ri.Error( ERR_FATAL, "Vulkan: the window has no surface format" );
 	}
-	formats = ri.Hunk_AllocateTempMemory( sizeof( *formats ) * numFormats );
+	// VK_Alloc, not the engine's temporary memory: a swapchain is remade on
+	// the render thread too (r_smp: a resize, an out-of-date present)
+	formats = VK_Alloc( sizeof( *formats ) * numFormats );
+	if ( !formats ) {
+		ri.Error( ERR_FATAL, "Vulkan: out of memory for the surface formats" );
+	}
 	VK_CHECK( qvkGetPhysicalDeviceSurfaceFormatsKHR( vk.physicalDevice, vk.surface, &numFormats, formats ) );
 
 	// HDR output: an HDR format when the surface has one and the window is
 	// in HDR (vk_output.c)
 	if ( vko.enabled && VK_OutputChooseFormat( formats, numFormats, &chosen ) ) {
-		ri.Hunk_FreeTempMemory( formats );
+		VK_Free( formats );
 		return chosen;
 	}
 
@@ -983,7 +988,7 @@ static VkSurfaceFormatKHR VK_ChooseSurfaceFormat( void ) {
 		}
 	}
 
-	ri.Hunk_FreeTempMemory( formats );
+	VK_Free( formats );
 
 	if ( chosen.format == VK_FORMAT_UNDEFINED ) {
 		ri.Error( ERR_FATAL, "Vulkan: no swapchain format supports blitting" );
@@ -997,7 +1002,11 @@ static VkPresentModeKHR VK_ChoosePresentMode( void ) {
 	uint32_t numModes, numWanted, i, j;
 
 	VK_CHECK( qvkGetPhysicalDeviceSurfacePresentModesKHR( vk.physicalDevice, vk.surface, &numModes, NULL ) );
-	modes = ri.Hunk_AllocateTempMemory( sizeof( *modes ) * ( numModes + 1 ) );
+	// VK_Alloc: on the render thread too, as VK_ChooseSurfaceFormat's
+	modes = VK_Alloc( sizeof( *modes ) * ( numModes + 1 ) );
+	if ( !modes ) {
+		ri.Error( ERR_FATAL, "Vulkan: out of memory for the present modes" );
+	}
 	VK_CHECK( qvkGetPhysicalDeviceSurfacePresentModesKHR( vk.physicalDevice, vk.surface, &numModes, modes ) );
 
 	// r_swapInterval: 0 no vsync, > 0 vsync, < 0 adaptive vsync; FIFO is
@@ -1022,7 +1031,7 @@ static VkPresentModeKHR VK_ChoosePresentMode( void ) {
 			}
 		}
 	}
-	ri.Hunk_FreeTempMemory( modes );
+	VK_Free( modes );
 
 	return chosen;
 }
