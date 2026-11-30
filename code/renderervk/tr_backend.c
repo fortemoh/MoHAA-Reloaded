@@ -1564,8 +1564,6 @@ const void	*RB_SwapBuffers( const void *data ) {
 
 	vk_end_frame();
 
-	VKimp_EndFrame();
-
 	backEnd.in2D = qfalse;
 
 	return (const void *)(cmd + 1);

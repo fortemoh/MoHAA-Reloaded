@@ -7535,7 +7535,8 @@ selects the sample count (see Implementation notes).
     system after showing and toggling (SDL 2 did that inside). The modes
     listed come from `SDL_GetFullscreenDisplayModes`: under Wayland the
     output's own and SDL's emulated ones, fewer than Xwayland's list. The
-    swapchain size is `SDL_GetWindowSizeInPixels`.
+    swapchain size is `SDL_GetWindowSizeInPixels`, read on the main thread
+    once a frame (`vk_update_window`, see Render thread).
   - Native Wayland: SDL 3 picks it on a Wayland desktop whose compositor
     has fifo-v1 (KWin 6.6 has); the mouse's relative motion then comes
     straight from KWin's relative pointer (`dx_unaccel`), without
@@ -7982,6 +7983,13 @@ selects the sample count (see Implementation notes).
     face, a world batch with a model's modelview). Serialising the
     hand-over (a test cvar that waited right after it) showed no
     differences, so the race was in the overlap.
+  - The window (2026-11-30): SDL's window calls are the main thread's.
+    `VKimp_EndFrame` (the gamma ramp with the focus, a fullscreen toggle)
+    runs at `RE_EndFrame`, not in `RB_SwapBuffers`, and waits for the
+    thread before a toggle. The window's size in pixels is read for the
+    thread once a frame (`vk_update_window` at `BeginFrame`,
+    `VK_GetDrawableSize`), its properties, for the HDR state, with its
+    surface.
 - **Mid-frame flush.** `vk_read_pixels`, and uploads that don't fit in the
   staging buffer, submit what the frame recorded so far, wait for it and
   continue in the same command buffers (a new main-buffer "segment").

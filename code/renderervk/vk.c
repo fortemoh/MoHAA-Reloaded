@@ -2423,6 +2423,7 @@ void vk_initialize( void ) {
 	}
 	VK_CreateFrames();
 	VK_PreparePresentFence();
+	vk_update_window();
 	VK_CreateSwapchain();
 	VK_CreateRenderTargets();
 	VK_InitPipelines();
