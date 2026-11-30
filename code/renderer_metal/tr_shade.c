@@ -735,6 +735,36 @@ static void ProjectDlightTexture( void ) {
 }
 
 /*
+** RB_DistFadeEye
+**
+** For alphaGen distFade and oneMinusDistFade: the view's origin in the drawn model's space (its offset from the
+** model's origin along the model's axes), the same for every vertex, so worked out once; each vertex's offset is
+** then its position less this. qfalse with neither a static model nor an entity: every vertex then takes the
+** view's origin itself.
+*/
+static qboolean RB_DistFadeEye( vec3_t eye )
+{
+	const float *origin;
+	const vec3_t *axis;
+	vec3_t v;
+
+	if ( backEnd.currentStaticModel ) {
+		origin = backEnd.currentStaticModel->origin;
+		axis = backEnd.currentStaticModel->axis;
+	} else if ( backEnd.currentEntity ) {
+		origin = backEnd.currentEntity->e.origin;
+		axis = backEnd.currentEntity->e.axis;
+	} else {
+		return qfalse;
+	}
+	VectorSubtract( backEnd.viewParms.ori.origin, origin, v );
+	eye[0] = DotProduct( v, axis[0] );
+	eye[1] = DotProduct( v, axis[1] );
+	eye[2] = DotProduct( v, axis[2] );
+	return qtrue;
+}
+
+/*
 ===============
 ComputeColors
 ===============
@@ -1095,48 +1125,19 @@ static void ComputeColors( shaderStage_t *pStage )
 		);
 		break;
 	case AGEN_DIST_FADE:
-		if (backEnd.currentStaticModel)
 		{
+			vec3_t eye, org;
+			const qboolean inModel = RB_DistFadeEye(eye);
 			unsigned char alpha;
 
 			for (i = 0; i < tess.numVertexes; i++) {
 				float len;
-				vec3_t org, v;
 
-				VectorSubtract(backEnd.viewParms.ori.origin, backEnd.currentStaticModel->origin, v);
-				org[0] = tess.xyz[i][0] - DotProduct(v, backEnd.currentStaticModel->axis[0]);
-				org[1] = tess.xyz[i][1] - DotProduct(v, backEnd.currentStaticModel->axis[1]);
-				org[2] = tess.xyz[i][2] - DotProduct(v, backEnd.currentStaticModel->axis[2]);
-			
-				len = (VectorLength(org) - tess.shader->fDistNear) / tess.shader->fDistRange;
-				if (len < 0) {
-					alpha = 0xff;
-				} else if (len > 1) {
-					alpha = 0;
-				} else {
-					alpha = ((1.0 - len) * 255.0);
-                }
-                tess.svars.colors[i][3] = alpha;
-			}
-		}
-		else
-        {
-            unsigned char alpha;
-
-            for (i = 0; i < tess.numVertexes; i++) {
-                float len;
-                vec3_t org, v;
-
-				if (backEnd.currentEntity) {
-					VectorSubtract(backEnd.viewParms.ori.origin, backEnd.currentEntity->e.origin, v);
-					org[0] = tess.xyz[i][0] - DotProduct(v, backEnd.currentEntity->e.axis[0]);
-					org[1] = tess.xyz[i][1] - DotProduct(v, backEnd.currentEntity->e.axis[1]);
-					org[2] = tess.xyz[i][2] - DotProduct(v, backEnd.currentEntity->e.axis[2]);
+				if (inModel) {
+					VectorSubtract(tess.xyz[i], eye, org);
 				} else {
 					VectorCopy(backEnd.viewParms.ori.origin, org);
 				}
-
-				
 				len = (VectorLength(org) - tess.shader->fDistNear) / tess.shader->fDistRange;
 				if (len < 0) {
 					alpha = 0xff;
@@ -1144,54 +1145,25 @@ static void ComputeColors( shaderStage_t *pStage )
 					alpha = 0;
 				} else {
 					alpha = ((1.0 - len) * 255.0);
-                }
-                tess.svars.colors[i][3] = alpha;
+				}
+				tess.svars.colors[i][3] = alpha;
 			}
 		}
 		break;
 	case AGEN_ONE_MINUS_DIST_FADE:
-		if (backEnd.currentStaticModel)
 		{
+			vec3_t eye, org;
+			const qboolean inModel = RB_DistFadeEye(eye);
 			unsigned char alpha;
 
 			for (i = 0; i < tess.numVertexes; i++) {
 				float len;
-				vec3_t org, v;
 
-                VectorSubtract(backEnd.viewParms.ori.origin, backEnd.currentStaticModel->origin, v);
-                org[0] = tess.xyz[i][0] - DotProduct(v, backEnd.currentStaticModel->axis[0]);
-                org[1] = tess.xyz[i][1] - DotProduct(v, backEnd.currentStaticModel->axis[1]);
-                org[2] = tess.xyz[i][2] - DotProduct(v, backEnd.currentStaticModel->axis[2]);
-			
-				len = (VectorLength(org) - tess.shader->fDistNear) / tess.shader->fDistRange;
-				if (len < 0) {
-					alpha = 0;
-				} else if (len > 1) {
-					alpha = 0xff;
-				} else {
-					alpha = (len * 255.0);
-                }
-                tess.svars.colors[i][3] = alpha;
-			}
-		}
-		else
-        {
-            unsigned char alpha;
-
-            for (i = 0; i < tess.numVertexes; i++) {
-                float len;
-                vec3_t org, v;
-
-				if (backEnd.currentEntity) {
-                    VectorSubtract(backEnd.viewParms.ori.origin, backEnd.currentEntity->e.origin, v);
-                    org[0] = tess.xyz[i][0] - DotProduct(v, backEnd.currentEntity->e.axis[0]);
-                    org[1] = tess.xyz[i][1] - DotProduct(v, backEnd.currentEntity->e.axis[1]);
-                    org[2] = tess.xyz[i][2] - DotProduct(v, backEnd.currentEntity->e.axis[2]);
+				if (inModel) {
+					VectorSubtract(tess.xyz[i], eye, org);
 				} else {
 					VectorCopy(backEnd.viewParms.ori.origin, org);
 				}
-
-				
 				len = (VectorLength(org) - tess.shader->fDistNear) / tess.shader->fDistRange;
 				if (len < 0) {
 					alpha = 0;
@@ -1199,8 +1171,8 @@ static void ComputeColors( shaderStage_t *pStage )
 					alpha = 0xff;
 				} else {
 					alpha = (len * 255.0);
-                }
-                tess.svars.colors[i][3] = alpha;
+				}
+				tess.svars.colors[i][3] = alpha;
 			}
 		}
 		break;
