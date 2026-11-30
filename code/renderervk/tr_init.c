@@ -2032,6 +2032,13 @@ void RE_Shutdown( qboolean destroyWindow ) {
 	R_2DListsShutdown();
 
 	tr.registered = qfalse;
+
+	// the frames' data (R_Init)
+	ri.Free( backEndDataArray[0] );
+	if ( backEndDataArray[1] != backEndDataArray[0] ) {
+		ri.Free( backEndDataArray[1] );
+	}
+	backEndDataArray[0] = backEndDataArray[1] = NULL;
 }
 
 //extern qboolean scr_initialized;
