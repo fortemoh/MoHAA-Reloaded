@@ -930,8 +930,8 @@ float R_GetFontStringWidth_sgl(const fontheader_sgl_t* font, const char* s)
 
     for (i = 0; s[i]; i++)
     {
-        int indirected;
-        char c = *s;
+        int           indirected;
+        unsigned char c = (unsigned char)s[i];
 
         if (c == '\t')
         {

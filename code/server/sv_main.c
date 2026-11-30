@@ -719,13 +719,14 @@ static void SVC_RemoteCommand( netadr_t from, msg_t *msg ) {
 		// get the command directly, "rcon <pass> <command>" to avoid quoting issues
 		// extract the command by walking
 		// since the cmd formatting can fuckup (amount of spaces), using a dumb step by step parsing
+		// (whitespace as Cmd_TokenizeString sees it: any character up to a space)
 		cmd_aux = Cmd_Cmd();
 		cmd_aux+=4;
-		while(cmd_aux[0]==' ')
+		while(cmd_aux[0] && (unsigned char)cmd_aux[0] <= ' ')
 			cmd_aux++;
-		while(cmd_aux[0] && cmd_aux[0]!=' ') // password
+		while((unsigned char)cmd_aux[0] > ' ') // password
 			cmd_aux++;
-		while(cmd_aux[0]==' ')
+		while(cmd_aux[0] && (unsigned char)cmd_aux[0] <= ' ')
 			cmd_aux++;
 		
 		Q_strcat( remaining, sizeof(remaining), cmd_aux);

@@ -683,7 +683,7 @@ static void RB_Sphere_Light_Sun()
             }
         }
 
-        if (!leaf || (leaf->lights && leaf->lights[0] != &tr.sSunLight)) {
+        if (!leaf || !leaf->numlights || leaf->lights[0] != &tr.sSunLight) {
             if (r_light_sun_line->integer) {
                 VectorMA(backEnd.currentSphere->worldOrigin, 16384.0, s_sun.direction, end);
 
@@ -1229,7 +1229,7 @@ void RB_Sphere_BuildDLights()
         }
 
         VectorSubtract(backEnd.refdef.dlights[i].origin, backEnd.currentEntity->e.origin, lightorigin);
-        scale  = r_entlight_scale->value * tr.overbrightMult * 7500.0 * backEnd.refdef.dlights[i].radius / length;
+        scale  = r_entlight_scale->value * tr.overbrightMult * 7500.0 * backEnd.refdef.dlights[i].radius / Q_max(length, 1.0f);
         pLight = &pSphere->light[pSphere->numRealLights];
         pLight->color[0] = scale * backEnd.refdef.dlights[i].color[0];
         pLight->color[1] = scale * backEnd.refdef.dlights[i].color[1];
@@ -1548,7 +1548,7 @@ int R_GatherLightSources(const vec3_t vPos, vec3_t *pvLightPos, vec3_t *pvLightI
     iLightCount = 0;
 
     if (s_sun.exists) {
-        if (leaf && leaf->lights[0] == &tr.sSunLight) {
+        if (leaf && leaf->numlights && leaf->lights[0] == &tr.sSunLight) {
             VectorMA(vPos, 16384.0, s_sun.direction, vEnd);
             ri.CM_BoxTrace(&trace, vPos, vEnd, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, 0);
 
@@ -1564,8 +1564,7 @@ int R_GatherLightSources(const vec3_t vPos, vec3_t *pvLightPos, vec3_t *pvLightI
 
     pLightsCurr = pLightsHead;
 
-    for (; iLightCount < iMaxLights && iLightCount < MAX_GATHERED_LIGHTS && pLightsCurr->pLight;
-         iLightCount++, pLightsCurr = pLightsCurr->pNext) {
+    for (; iLightCount < iMaxLights && iLightCount < MAX_GATHERED_LIGHTS && pLightsCurr->pLight; iLightCount++) {
         VectorCopy(pLightsCurr->pLight->origin, pvLightPos[iLightCount]);
         vDelta[0] = pLightsCurr->fIntensity / 200.0 * pLightsCurr->pLight->color[0];
         vDelta[1] = pLightsCurr->fIntensity / 200.0 * pLightsCurr->pLight->color[1];
