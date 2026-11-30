@@ -273,7 +273,8 @@ at a line break outside a block comment, and right after a block comment's
 closing '*' (its '/' dropped). A text that ends inside a block comment is
 refused, as the comment would run on into the commands queued after it. (A
 server command is at most MAX_STRING_CHARS long, so the engine never cuts a
-statement at its line limit.)
+statement at its line limit.) port/sftest.sh checks this against the engine's
+own cmd.c: change both together.
 ====================
 */
 qboolean CG_IsStatementAllowed(char *cmd)
