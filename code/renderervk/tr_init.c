@@ -2240,6 +2240,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.GetFontHeight = R_GetFontHeight;
 	re.GetFontStringWidth = R_GetFontStringWidth;
 	re.SwipeBegin = RE_SwipeBegin;
+	re.SwipePoint = RE_SwipePoint;
 	re.SwipeEnd = RE_SwipeEnd;
 	re.SetRenderTime = RE_SetRenderTime;
 	re.Noise = R_NoiseGet4f;
