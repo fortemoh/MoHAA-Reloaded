@@ -9742,6 +9742,10 @@ selects the sample count (see Implementation notes).
     `r_temporalShow` 9 and 10 (the composite reads what the queue would
     still be writing) and `r_aoNormals` (the occlusion then reads the
     scene's normals, the graphics queue's); switching drains first.
+    The semaphores don't order two frames' compute submissions, so each
+    compute command buffer begins with a barrier after the queue's work
+    before it: the last frame's compute wrote the history this one reads,
+    and reads what this one writes.
     `vkinfo`'s gpu frame no longer sees the occlusion (it times the
     graphics command buffers): compare wall time. Still frames match the
     synchronous path's within a level (the converged occlusion of two
