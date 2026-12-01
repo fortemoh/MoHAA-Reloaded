@@ -4355,8 +4355,11 @@ void Player::ClientInactivityTimer(void)
         return;
     }
 
+    // Fixed in Reloaded
+    //  Only a player in play is moved: not a spectator still on a team
+    //  (dead until the next round or respawn wave, or joined too late)
     if (g_inactivespectate->integer && client->lastActiveTime < level.inttime - g_inactivespectate->integer * 1000
-        && !m_bSpectator) {
+        && !IsSpectator()) {
         PostEvent(EV_Player_Spectator, 0);
         return;
     }
@@ -4391,7 +4394,10 @@ void Player::ClientInactivityTimer(void)
         }
     }
 
-    if (g_inactivespectate->integer && dm_team != TEAM_SPECTATOR) {
+    // Fixed in Reloaded
+    //  Warn the players the check above moves: a spectator following a teammate
+    //  is still on that team, so dm_team alone took them for a player in play
+    if (g_inactivespectate->integer && !IsSpectator()) {
         static struct {
             int iLevel;
             int iTime;
