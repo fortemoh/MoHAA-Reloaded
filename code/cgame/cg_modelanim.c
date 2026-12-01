@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // Functions for doing model animation and attachments
 
 #include "cg_local.h"
+#include "cg_remotepredict.h"
 #include "../corepp/tiki.h"
 
 // Added: an animation an entity coming into the snapshots is this far into (s) began
@@ -1767,7 +1768,22 @@ void CG_ModelAnim(centity_t *cent, qboolean bDoShaderTime)
         }
 
         // add to refresh list
-        cgi.R_AddRefEntityToScene(&model, s1->parent);
+        // Changed: remote prediction poses another player for the time it draws
+        // their position for (CG_RP_PoseModel). The copy is what is drawn; the
+        // animations' commands below keep stock's times.
+        if (s1->eType == ET_PLAYER && s1->number != cg.snap->ps.clientNum) {
+            refEntity_t posed;
+
+            if (CG_RP_PoseModel(cent, &model, &posed)) {
+                // the skeleton keeps a frame's first pose, and the footstep checks above made one
+                cgi.ForceUpdatePose(&posed);
+                cgi.R_AddRefEntityToScene(&posed, s1->parent);
+            } else {
+                cgi.R_AddRefEntityToScene(&model, s1->parent);
+            }
+        } else {
+            cgi.R_AddRefEntityToScene(&model, s1->parent);
+        }
     }
 
     CG_UpdateEntityEmitters(s1->number, &model, cent);

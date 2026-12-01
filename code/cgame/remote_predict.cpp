@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // not part of either repository.
 
 #include "remote_predict.h"
+#include "../fgame/bg_lean.h"
 
 #include <math.h>
 #include <string.h>
@@ -700,6 +701,217 @@ int RP_Predict(const rpPlayer_t *p, const rpServer_t *srv, double targetTime, in
     out[0] = (float)((w[0] * keep[0] + w[1] * cv[0] + w[2] * stop[0]) / sum);
     out[1] = (float)((w[0] * keep[1] + w[1] * cv[1] + w[2] * stop[1]) / sum);
     return 1;
+}
+
+/*
+==================
+Pose
+==================
+*/
+
+#define RP_LEAN_EPS  0.05f  // degrees: a smaller change between snapshots is no change
+#define RP_BLEND_EPS 0.004f // one step of the 8-bit weight a snapshot carries
+
+float RP_PredictLean(
+    float prev, float cur, float horizonMsec, float leanMax, float leanAdd, float leanSpeed, float leanRecoverSpeed
+)
+{
+    float lean = cur;
+    float left = horizonMsec;
+    int   out; // leaning further out (the key is held) rather than recovering
+
+    if (!(horizonMsec > 0) || leanMax <= 0 || fabsf(cur - prev) <= RP_LEAN_EPS) {
+        return cur;
+    }
+    out = fabsf(cur) > fabsf(prev) || (cur > 0) != (prev > 0);
+    while (left > 0) {
+        const float frametime = (left < RP_PATH_STEP ? left : (float)RP_PATH_STEP) * 0.001f;
+
+        left -= RP_PATH_STEP;
+        if (out) {
+            lean = cur < prev ? PM_LeanLeft(lean, frametime, leanMax, leanAdd, leanSpeed)
+                              : PM_LeanRight(lean, frametime, leanMax, leanAdd, leanSpeed);
+        } else {
+            // bg_pmove's recovery (Pmove, the lean keys up)
+            const float angle = lean * frametime * leanRecoverSpeed;
+            float       step;
+
+            if (lean <= 0.0f) {
+                step = frametime * -leanSpeed;
+                if (step >= angle) {
+                    step = angle;
+                }
+                lean -= step;
+                if (lean > 0) {
+                    lean = 0;
+                }
+            } else {
+                step = frametime * leanSpeed;
+                if (step <= angle) {
+                    step = angle;
+                }
+                lean -= step;
+                if (lean < 0) {
+                    lean = 0;
+                }
+            }
+            if (lean == 0) {
+                break;
+            }
+        }
+    }
+    return lean;
+}
+
+void RP_PredictBlend(const rpSlot_t prev[2], const rpSlot_t cur[2], int frameMsec, float aheadMsec, float out[2])
+{
+    const float rise[2] = {cur[0].weight - prev[0].weight, cur[1].weight - prev[1].weight};
+    int         in      = -1;
+
+    out[0] = cur[0].weight;
+    out[1] = cur[1].weight;
+    if (!(aheadMsec > 0) || frameMsec <= 0) {
+        return;
+    }
+    if (rise[0] > RP_BLEND_EPS && rise[0] >= rise[1]) {
+        in = 0;
+    } else if (rise[1] > RP_BLEND_EPS) {
+        in = 1;
+    }
+    if (in >= 0) {
+        // one coming in: the other goes out by as much (Player::AdjustAnimBlends)
+        float w = cur[in].weight + rise[in] * aheadMsec / frameMsec;
+        float old;
+
+        if (w > 1) {
+            w = 1;
+        }
+        old = cur[in ^ 1].weight - (w - cur[in].weight);
+        if (old < 0.01f) {
+            // the blend is over: the server stops the old one
+            old = 0;
+            if (cur[in ^ 1].weight > 0) {
+                w = 1;
+            }
+        }
+        out[in]     = w;
+        out[in ^ 1] = old;
+        return;
+    }
+    // none coming in: one going out with nothing in its place (the torso's animation stopped)
+    for (int i = 0; i < 2; i++) {
+        if (rise[i] < -RP_BLEND_EPS && prev[i].index == cur[i].index) {
+            float w = cur[i].weight + rise[i] * aheadMsec / frameMsec;
+
+            out[i] = w < 0.01f ? 0 : w;
+        }
+    }
+}
+
+float RP_PredictAnimTime(
+    const rpSlot_t *prev, const rpSlot_t *cur, int frameMsec, float aheadMsec, float length, int loop
+)
+{
+    float rate = 1.0f; // the server's clock
+    float t;
+
+    if (!(aheadMsec > 0)) {
+        return cur->time;
+    }
+    if (prev && frameMsec > 0 && prev->index == cur->index && prev->weight > 0 && cur->time >= prev->time) {
+        // as fast as it ran over the last frame: a paused one stays, a synced one keeps its own pace
+        rate = (cur->time - prev->time) * 1000.0f / frameMsec;
+        if (rate > 2.0f) {
+            rate = 2.0f;
+        }
+    }
+    t = cur->time + rate * aheadMsec * 0.001f;
+    if (length > 0 && t >= length) {
+        t = loop ? fmodf(t, length) : length;
+    }
+    return t;
+}
+
+int RP_NewestLegs(
+    const int index[2], const float weight[2], const int *lastIndex, const float *lastWeight, int lastSlot
+)
+{
+    int slot = lastSlot;
+
+    if (!lastIndex) {
+        return weight[0] >= weight[1] ? 0 : 1;
+    }
+    {
+        const int c0 = index[0] != lastIndex[0] && weight[0] > 0;
+        const int c1 = index[1] != lastIndex[1] && weight[1] > 0;
+
+        if (c0 != c1) {
+            slot = c0 ? 0 : 1;
+        } else if (weight[0] > lastWeight[0] + 1e-3f) {
+            slot = 0;
+        } else if (weight[1] > lastWeight[1] + 1e-3f) {
+            slot = 1;
+        } else if (weight[slot] < 0.5f) {
+            slot ^= 1;
+        }
+    }
+    return slot;
+}
+
+int RP_LegsTurning(const rpAnim_t *a, float weightA, const rpAnim_t *b, float weightB)
+{
+    return weightA > RP_BLEND_EPS && weightB > RP_BLEND_EPS && a->cls == RPL_MOVE && b->cls == RPL_MOVE
+        && a->dir != b->dir;
+}
+
+int RP_LegsAlone(const rpAnim_t *a, float weightA, const rpAnim_t *b, float weightB)
+{
+    if (weightA > RP_BLEND_EPS) {
+        return !(weightB > RP_BLEND_EPS) && a->cls == RPL_MOVE;
+    }
+    return weightB > RP_BLEND_EPS && b->cls == RPL_MOVE;
+}
+
+void RP_RhythmObserve(rpRhythm_t *r, int serverTime, const rpAnim_t *newest)
+{
+    if (newest->cls != RPL_MOVE) {
+        // standing, in the air: the rhythm is over
+        r->dir  = RPD_NONE;
+        r->hold = 0;
+        return;
+    }
+    if (newest->dir == r->dir) {
+        return;
+    }
+    r->hold  = r->dir != RPD_NONE ? serverTime - r->since : 0;
+    r->dir   = newest->dir;
+    r->since = serverTime;
+}
+
+int RP_RhythmDue(const rpRhythm_t *r, float heldMsec, float aheadMsec, int frameMsec)
+{
+    return r->dir != RPD_NONE && r->hold > 0 && heldMsec > (float)r->hold
+        && heldMsec <= (float)r->hold + aheadMsec + (float)frameMsec;
+}
+
+float RP_AnimTimeGap(float shown, float now, float length, int loop)
+{
+    float gap = shown - now;
+
+    if (loop && length > 0) {
+        gap = fmodf(gap, length);
+        if (gap > 0.5f * length) {
+            gap -= length;
+        } else if (gap < -0.5f * length) {
+            gap += length;
+        }
+    }
+    return gap;
+}
+
+int RP_SlotReplaced(int shownAnim, float shownWeight, int anim)
+{
+    return shownAnim >= 0 && shownAnim != anim && shownWeight > 0.01f;
 }
 
 /*
