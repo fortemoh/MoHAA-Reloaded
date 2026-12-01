@@ -976,7 +976,7 @@ below are done.
 | `shaders/frame_blur.comp` | the menus' backdrop's Gaussian at a quarter of the screen: across into a half-float image, and built with `VERTICAL` down back into the quarter |
 | `shaders/output.frag` | HDR output's pass: the frame into the swapchain image, SDR, HDR10 (PQ) or scRGB, and the calibration screens' patterns; its vertex shader is `temporal_composite.vert` |
 | `shaders/compile_shaders.sh` | regenerates `vk_shaders.c`, `vk_shaders_temporal.c`, `vk_shaders_hdr.c`, `vk_shaders_radar.c` and `vk_shaders_blur.c` with `glslc` (an argument, `main`, `temporal`, `hdr`, `radar` or `blur`, writes only that one) |
-| `shaders/glslang_as_glslc.sh` | glslang standing in for `glslc` (`GLSLC=shaders/glslang_as_glslc.sh shaders/compile_shaders.sh`): maps the options and writes the words as `-mfmt=c` does; the arrays since 2026-10-31 come from glslang 16.6.0 this way |
+| `shaders/glslang_as_glslc.sh` | glslang standing in for `glslc` (`GLSLC=shaders/glslang_as_glslc.sh shaders/compile_shaders.sh`): maps the options and writes the words as `-mfmt=c` does; the arrays since 2026-10-31 come from glslang 16.6.0 this way, but for the ambient occlusion's and `taa_resolve.comp`'s in `vk_shaders_temporal.c` (shaderc 2026.1's `glslc`) |
 | `vk_shaders.c`, `vk_shaders_temporal.c`, `vk_shaders_hdr.c`, `vk_shaders_radar.c`, `vk_shaders_blur.c` | generated SPIR-V as C arrays (committed, so builds don't need `glslc`; `vk_shaders_radar.c` and `vk_shaders_blur.c` from shaderc 2026.1's `glslc`) |
 | `tools/` | build-against-build screenshot comparison and performance scripts, view lists, the OpenGL check (see Testing) |
 | `WINDOWS_TESTING.md` | a tester's checklist for Windows: commands, cvars, what to send back |
@@ -9363,7 +9363,9 @@ selects the sample count (see Implementation notes).
     ladder's rung) was in it or not as the last frame's jitter had it and
     lost its history every few frames (the weapon and the sky are
     at the far distance in the pyramid, so what the weapon covered takes
-    none either). The history is read with Catmull-Rom (5 bilinear taps; at
+    none either). The history is read with Catmull-Rom (5 bilinear taps,
+    kept between the views' outer texel centers: past the views' edge,
+    which the history doesn't hold, the edge repeats; at
     a texel's center within 1/1024, a still camera, the texel alone since
     Plan 49: Catmull-Rom's weights are 0, 1, 0, 0 there,
     `vkt.linearSampler`), clipped in YCoCg toward the box of mean ± the
@@ -9740,6 +9742,10 @@ selects the sample count (see Implementation notes).
     `r_temporalShow` 9 and 10 (the composite reads what the queue would
     still be writing) and `r_aoNormals` (the occlusion then reads the
     scene's normals, the graphics queue's); switching drains first.
+    The semaphores don't order two frames' compute submissions, so each
+    compute command buffer begins with a barrier after the queue's work
+    before it: the last frame's compute wrote the history this one reads,
+    and reads what this one writes.
     `vkinfo`'s gpu frame no longer sees the occlusion (it times the
     graphics command buffers): compare wall time. Still frames match the
     synchronous path's within a level (the converged occlusion of two
