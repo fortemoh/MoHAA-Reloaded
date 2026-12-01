@@ -51,6 +51,7 @@ static cvar_t *cg_remotePrediction;
 static cvar_t *cg_remotePredictionMaxLead;
 static cvar_t *cg_remotePredictionPush;
 static cvar_t *cg_remotePredictionSmooth;
+static cvar_t *cg_remotePredictionPose;
 static cvar_t *cl_movefps; // the client registers it; cgame reads it here (the vulkan branch keeps it in cg_main.c)
 static cvar_t *cl_movesubgrid;
 
@@ -62,6 +63,21 @@ static cvar_t *cl_movesubgrid;
 #define RP_FLOORMAX  8           // floor checks at most (128 units of move)
 #define RP_EASE_MSEC 25.0f       // a grounded player's height eases onto a new step this fast (time constant)
 #define RP_WALK_NORMAL 0.7f      // bg_pmove's MIN_WALK_NORMAL: steeper ground can't be walked on
+#define RP_POSE_SLOTS  4         // a player's legs are animation slots 0 and 1, the torso 2 and 3
+#define RP_POSE_FADE_MSEC 30.0f  // a new snapshot's change of pose fades in this fast (a third left after it)
+#define RP_PELVIS_BONE 3         // bg_local.h's PELVIS_TAG: its roll is 0.8 of the lean (PmoveAdjustAngleSettings)
+#define RP_LEAN_PELVIS 0.8f
+#define RP_SKEL_LOOP   32        // the skeleton flag of an animation that repeats (animate.h's ANIM_LOOP)
+
+// what a snapshot says of a player's pose
+typedef struct {
+    int      serverTime;
+    rpSlot_t slot[RP_POSE_SLOTS];
+    float    actionWeight;
+    float    roll[NUM_BONE_CONTROLLERS]; // the bone controllers' roll: all of it is lean
+} rpPose_t;
+
+enum { RPV_ACTION = RP_POSE_SLOTS, RPV_LEAN, RPV_COUNT }; // the pose values that fade: the slots' weights, then these
 
 // where a player was drawn for a server frame: the frame whose cg.time + lead
 // came nearest it
@@ -93,6 +109,24 @@ typedef struct {
     vec3_t offset; // a new snapshot's correction, being faded out
     float  easedZ; // the drawn height while on the ground, eased onto each new step
     int    wasAir; // the newest record had them in the air (a landing snaps)
+
+    // the pose (Added)
+    rpPose_t   pose[2]; // the newest snapshot's and the one before
+    int        poseCount;
+    int        frameTime;    // cg.time of the frame the prediction last ran for them
+    float      frameHorizon; // and its horizon
+    int        poseValid;
+    int        poseFrom; // serverTime of the snapshot the drawn pose came from
+    float      poseShown[RPV_COUNT];
+    float      poseOffset[RPV_COUNT]; // a new snapshot's change, being faded out
+    int        poseTurning;                    // the legs were left at stock's time: changing direction, or due to
+    rpRhythm_t rhythm;                         // their changes of direction
+    int        poseAnim[RP_POSE_SLOTS];        // the animation each slot was drawn with, -1 none
+    float      poseTime[RP_POSE_SLOTS];        // and how far into it
+    float      timeOffset[RP_POSE_SLOTS];      // a change of the legs' time, being faded out
+    rpSlot_t   ghost[RP_POSE_SLOTS / 2];       // per pair: an animation the server replaced in its slot, fading out
+    float      leanRoll[NUM_BONE_CONTROLLERS]; // each bone controller's roll per degree of lean, as last seen
+    quat_t     boneQuat[NUM_BONE_CONTROLLERS];
 
     rpDrawn_t drawn[RP_DRAWN];
     int       drawnHead;
@@ -133,6 +167,9 @@ void CG_RP_RegisterCvars(void)
     cg_remotePredictionPush = cgi.Cvar_Get("cg_remotePredictionPush", "1", CVAR_ARCHIVE);
     // a new snapshot's correction fades out: a third of it left after that many ms (0: none)
     cg_remotePredictionSmooth = cgi.Cvar_Get("cg_remotePredictionSmooth", "15", CVAR_ARCHIVE);
+    // Added: pose the player for the same time as the position (their lean,
+    // crossblends such as crouching, and how far into its animations)
+    cg_remotePredictionPose = cgi.Cvar_Get("cg_remotePredictionPose", "1", CVAR_ARCHIVE);
     cl_movefps     = cgi.Cvar_Get("cl_movefps", "100", 0);
     cl_movesubgrid = cgi.Cvar_Get("cl_movesubgrid", "1", 0);
 }
@@ -208,32 +245,17 @@ static void CG_RP_Anim(int modelindex, int anim, rpAnim_t *out)
     s_animVal[slot] = *out;
 }
 
-// the legs slot (frameInfo 0 or 1) holding the newest animation: the one whose
-// index just changed, else the one whose weight is rising, else the heavier one
+// the legs slot (frameInfo 0 or 1) holding the newest animation (RP_NewestLegs)
 static int CG_RP_LegsSlot(rpEnt_t *e, const entityState_t *es)
 {
-    int slot = e->legsSlot;
+    const int   index[2]  = {es->frameInfo[0].index, es->frameInfo[1].index};
+    const float weight[2] = {es->frameInfo[0].weight, es->frameInfo[1].weight};
+    const int   slot      = RP_NewestLegs(index, weight, e->haveLegs ? e->legs : NULL, e->legsW, e->legsSlot);
 
-    if (e->haveLegs) {
-        const int c0 = es->frameInfo[0].index != e->legs[0];
-        const int c1 = es->frameInfo[1].index != e->legs[1];
-
-        if (c0 != c1) {
-            slot = c0 ? 0 : 1;
-        } else if (es->frameInfo[0].weight > e->legsW[0] + 1e-3f) {
-            slot = 0;
-        } else if (es->frameInfo[1].weight > e->legsW[1] + 1e-3f) {
-            slot = 1;
-        } else if (es->frameInfo[slot].weight < 0.5f) {
-            slot ^= 1;
-        }
-    } else {
-        slot = es->frameInfo[0].weight >= es->frameInfo[1].weight ? 0 : 1;
-    }
-    e->legs[0]  = es->frameInfo[0].index;
-    e->legs[1]  = es->frameInfo[1].index;
-    e->legsW[0] = es->frameInfo[0].weight;
-    e->legsW[1] = es->frameInfo[1].weight;
+    e->legs[0]  = index[0];
+    e->legs[1]  = index[1];
+    e->legsW[0] = weight[0];
+    e->legsW[1] = weight[1];
     e->legsSlot = slot;
     e->haveLegs = 1;
     return slot;
@@ -348,6 +370,29 @@ static void CG_RP_Measure(const snapshot_t *snap)
     cgi.Lagometer_Prediction(snap->serverTime, s_frameLead, players, players ? sum / players : 0.0f, worst);
 }
 
+// the pose in a snapshot, kept with the one before
+static void CG_RP_IngestPose(rpEnt_t *e, const entityState_t *es, int serverTime, int reset)
+{
+    rpPose_t *p;
+
+    if (reset) {
+        e->poseCount = 0;
+    }
+    e->pose[1]   = e->pose[0];
+    e->poseCount = Q_min(e->poseCount + 1, 2);
+    p            = &e->pose[0];
+    p->serverTime   = serverTime;
+    p->actionWeight = es->actionWeight;
+    for (int i = 0; i < RP_POSE_SLOTS; i++) {
+        p->slot[i].index  = es->frameInfo[i].index;
+        p->slot[i].time   = es->frameInfo[i].time;
+        p->slot[i].weight = es->frameInfo[i].weight;
+    }
+    for (int i = 0; i < NUM_BONE_CONTROLLERS; i++) {
+        p->roll[i] = es->bone_tag[i] >= 0 ? AngleNormalize180(es->bone_angles[i][ROLL]) : 0;
+    }
+}
+
 static void CG_RP_Ingest(const snapshot_t *snap)
 {
     // our own lead: which of our commands this snapshot had run
@@ -404,6 +449,12 @@ static void CG_RP_Ingest(const snapshot_t *snap)
         }
 
         RP_Ingest(&e->rp, &o, &s_server);
+        CG_RP_IngestPose(e, es, snap->serverTime, o.reset);
+        if (o.reset) {
+            memset(&e->rhythm, 0, sizeof(e->rhythm));
+        } else {
+            RP_RhythmObserve(&e->rhythm, snap->serverTime, &o.legs);
+        }
         e->lastServerTime = snap->serverTime;
         e->prevVel[0]     = o.velocity[0];
         e->prevVel[1]     = o.velocity[1];
@@ -736,6 +787,8 @@ void CG_RP_UpdateEntity(centity_t *cent)
     }
 
     CG_RP_Place(e, r, d, horizon, es->number, pos, &floorAhead);
+    e->frameTime    = cg.time;
+    e->frameHorizon = horizon;
 
     // Changed: on the ground, ease the height onto a new step rather than
     // jumping a step in one frame (stock draws a smooth ramp between
@@ -774,6 +827,282 @@ void CG_RP_UpdateEntity(centity_t *cent)
     if (cg_lagometer->integer) {
         CG_RP_RecordDrawn(e, pos, r, s_frameLead);
     }
+}
+
+/*
+ * Added: the pose for the time the position is drawn for. The server judges a
+ * shot on the bones as it has them on that frame, and stock draws the pose of
+ * cg.time, a lead behind the drawn position: a head that leans out, ducks or
+ * comes up was drawn where it had been. Each part runs on from the newest
+ * snapshot by the server's own rule (remote_predict.cpp):
+ *  - the lean, by bg_pmove's lean with the key it shows held or let go;
+ *  - a crossblend (crouching, standing up, starting to run) at the speed the
+ *    last server frame moved it;
+ *  - how far into each animation, at the server's clock.
+ *
+ * Not while the legs change direction (RP_LegsTurning: two runs or walks of
+ * different directions crossblending): then the legs' two slots stay as stock
+ * has them, at cg.time. A change of direction can't be seen for about the lead
+ * after the key, so until it is, and while the drawn position then catches up,
+ * the player is drawn on the side they came from. In the run animations the
+ * head sits a few units to one side, away from the way the legs run: legs a
+ * lead old put the head nearer the side the player has really gone to, and
+ * legs posed for the position's time take that away again. Starting and
+ * stopping (an idle with a run) is not a change of direction: there the
+ * predicted legs are the better ones.
+ *
+ * Nor while the next change of direction is due and could not be seen yet
+ * (RP_RhythmDue): a player who ran one way for 300 ms and then switched is
+ * dodging, and is taken to switch again after as long. From the moment that
+ * hold is up until a switch made then would have shown in a snapshot (the time
+ * the pose is drawn ahead, and a server frame), a run alone keeps stock's legs
+ * too; a player who holds on past that gets the predicted legs back.
+ *
+ * What a new snapshot changes fades in over RP_POSE_FADE_MSEC: the weights,
+ * the lean, the legs' time when they go to stock's time or come back from it,
+ * and an animation the server replaced in its slot, which goes out in a spare
+ * slot while the new one comes in (without that, a crossblend the server cut
+ * short stepped the head in one frame).
+ * Only the copy that is drawn is posed: the animations' sounds and effects
+ * keep stock's timing. The caller must force the pose (cgi.ForceUpdatePose):
+ * the footstep checks have already posed the skeleton for this frame from
+ * stock's. qfalse: draw model as it is.
+ */
+qboolean CG_RP_PoseModel(centity_t *cent, const refEntity_t *model, refEntity_t *posed)
+{
+    const entityState_t *es = &cent->currentState;
+    const rpPose_t      *n, *p;
+    rpEnt_t             *e;
+    rpAnim_t             legs[2];
+    float                v[RPV_COUNT], times[RP_POSE_SLOTS], ahead, horizon, f, lean, leanNow;
+    int                  anim[RP_POSE_SLOTS], numAnims, turning, leaning;
+
+    if (es->number < 0 || es->number >= RP_MAX_ENTS || !model->tiki) {
+        return qfalse;
+    }
+    e = &s_ents[es->number];
+    if (!cg_remotePredictionPose->integer || e->frameTime != cg.time || !e->shownValid || !e->poseCount
+        || e->pose[0].serverTime != e->lastServerTime) {
+        e->poseValid = 0;
+        return qfalse;
+    }
+    n = &e->pose[0];
+    p = e->poseCount > 1 && n->serverTime - e->pose[1].serverTime == s_server.frameMsec ? &e->pose[1] : NULL;
+    // The server poses a player once a frame, before their animations move on
+    // in it (G_UpdatePoseInternal keeps the first pose of a frame), so a shot
+    // meets the pose the snapshot a frame earlier had: the pose's target is a
+    // server frame before the position's.
+    ahead = Com_Clamp(
+        0, RP_PATH_STEP * RP_PATH_STEPS, (float)cg.time + s_frameLead - (float)s_server.frameMsec - (float)n->serverTime
+    );
+    horizon  = Q_max(0.0f, e->frameHorizon - (float)s_server.frameMsec);
+    numAnims = cgi.TIKI_NumAnims(model->tiki);
+    CG_RP_Anim(es->modelindex, n->slot[0].index, &legs[0]);
+    CG_RP_Anim(es->modelindex, n->slot[1].index, &legs[1]);
+    turning = RP_LegsTurning(&legs[0], n->slot[0].weight, &legs[1], n->slot[1].weight);
+    if (!turning && RP_LegsAlone(&legs[0], n->slot[0].weight, &legs[1], n->slot[1].weight)) {
+        // legs that are at stock's time stay there when the hold is up within a
+        // server frame: no going to the predicted time and back for less than one
+        const float held = ahead + (float)(n->serverTime - e->rhythm.since)
+                         + (e->poseValid && e->poseTurning ? (float)s_server.frameMsec : 0.0f);
+
+        turning = RP_RhythmDue(&e->rhythm, held, ahead, s_server.frameMsec);
+    }
+
+    // the animations: the two crossblending pairs, the torso's share, and their times
+    for (int pair = 0; pair < RP_POSE_SLOTS; pair += 2) {
+        if (!pair && turning) {
+            v[0] = model->frameInfo[0].weight;
+            v[1] = model->frameInfo[1].weight;
+        } else if (p) {
+            RP_PredictBlend(&p->slot[pair], &n->slot[pair], s_server.frameMsec, ahead, &v[pair]);
+        } else {
+            v[pair]     = n->slot[pair].weight;
+            v[pair + 1] = n->slot[pair + 1].weight;
+        }
+    }
+    v[RPV_ACTION] = n->actionWeight;
+    if (p) {
+        v[RPV_ACTION] = Com_Clamp(
+            0, 1, n->actionWeight + (n->actionWeight - p->actionWeight) * ahead / s_server.frameMsec
+        );
+    }
+    for (int i = 0; i < RP_POSE_SLOTS; i++) {
+        const int index = n->slot[i].index;
+
+        if ((i >= 2 || !turning) && n->slot[i].weight > 0 && index >= 0 && index < numAnims) {
+            anim[i]  = index;
+            times[i] = RP_PredictAnimTime(
+                p ? &p->slot[i] : NULL, &n->slot[i], s_server.frameMsec, ahead, cgi.Anim_Time(model->tiki, index),
+                cgi.Anim_FlagsSkel(model->tiki, index) & RP_SKEL_LOOP
+            );
+        } else {
+            // the legs changing direction, or what the newest snapshot no longer
+            // has and is fading out of: stock's animation and time
+            anim[i]  = model->frameInfo[i].index >= 0 && model->frameInfo[i].index < numAnims
+                         ? model->frameInfo[i].index
+                         : -1;
+            times[i] = model->frameInfo[i].time;
+        }
+    }
+
+    // the lean, in the player's command time as the position is
+    leanNow = n->roll[RP_PELVIS_BONE] / RP_LEAN_PELVIS;
+    lean    = leanNow;
+    leaning = fabsf(leanNow) > 0.01f || (p && fabsf(p->roll[RP_PELVIS_BONE]) > 0.01f);
+    if (p && leaning) {
+        // bg_pmove's lean, with the settings CG_PredictPlayerState gives our own
+        const float prev = p->roll[RP_PELVIS_BONE] / RP_LEAN_PELVIS;
+
+        if (cg_protocol >= PROTOCOL_MOHTA_MIN) {
+            lean = RP_PredictLean(prev, leanNow, horizon, 45.0f, 6.0f, 2.0f, 8.5f);
+        } else if (cgs.gametype != GT_SINGLE_PLAYER) {
+            lean = RP_PredictLean(prev, leanNow, horizon, 40.0f, 10.0f, 4.0f, 15.0f);
+        }
+    }
+    v[RPV_LEAN] = lean;
+    if (fabsf(leanNow) > 1.0f) {
+        // how the lean is shared among the bone controllers (PmoveAdjustAngleSettings)
+        for (int i = 0; i < NUM_BONE_CONTROLLERS; i++) {
+            e->leanRoll[i] = n->roll[i] / leanNow;
+        }
+    }
+
+    // a new snapshot moves the pose, and so do legs that go to stock's time or
+    // come back between two snapshots (a hold that is up): fade the change in
+    if (e->poseValid) {
+        const int moved = e->poseFrom != n->serverTime || turning != e->poseTurning;
+
+        for (int i = 0; i < RP_POSE_SLOTS; i++) {
+            if (moved) {
+                e->poseOffset[i] = e->poseShown[i] - v[i];
+            }
+            // Another animation in the slot: the one drawn goes out in a spare
+            // slot and this one comes in from nothing. Not only on a new
+            // snapshot: a slot that follows stock (the legs at stock's time)
+            // gets another animation when stock's own snapshot moves on, in
+            // any frame. Stock steps there, and with the old animation's fade
+            // left on the new one the drawn head stepped further.
+            if (RP_SlotReplaced(e->poseAnim[i], e->poseShown[i], anim[i])) {
+                rpSlot_t *g = &e->ghost[i / 2];
+
+                if (e->poseShown[i] > g->weight) {
+                    g->index  = e->poseAnim[i];
+                    g->time   = e->poseTime[i];
+                    g->weight = Q_min(1.0f, e->poseShown[i]);
+                }
+                e->poseOffset[i] = -v[i];
+            }
+        }
+        for (int i = RP_POSE_SLOTS; moved && i < RPV_COUNT; i++) {
+            e->poseOffset[i] = e->poseShown[i] - v[i];
+        }
+        if (turning != e->poseTurning) {
+            // the legs go to stock's time or come back from it
+            for (int i = 0; i < 2; i++) {
+                e->timeOffset[i] = 0;
+                if (anim[i] >= 0 && anim[i] == e->poseAnim[i]) {
+                    e->timeOffset[i] = RP_AnimTimeGap(
+                        e->poseTime[i], times[i], cgi.Anim_Time(model->tiki, anim[i]),
+                        cgi.Anim_FlagsSkel(model->tiki, anim[i]) & RP_SKEL_LOOP
+                    );
+                }
+            }
+        }
+    } else {
+        memset(e->poseOffset, 0, sizeof(e->poseOffset));
+        memset(e->timeOffset, 0, sizeof(e->timeOffset));
+        memset(e->ghost, 0, sizeof(e->ghost));
+    }
+    f = expf(-cg.frametime / RP_POSE_FADE_MSEC);
+    for (int i = 0; i < RPV_COUNT; i++) {
+        e->poseOffset[i] *= f;
+        v[i] += e->poseOffset[i];
+        e->poseShown[i] = v[i];
+    }
+    e->poseValid   = 1;
+    e->poseFrom    = n->serverTime;
+    e->poseTurning = turning;
+
+    *posed = *model;
+    for (int i = 0; i < RP_POSE_SLOTS; i++) {
+        const float w = Com_Clamp(0, 1, v[i]);
+
+        if (anim[i] != e->poseAnim[i]) {
+            e->timeOffset[i] = 0;
+        }
+        e->timeOffset[i] *= f;
+        if (w > 0 && anim[i] >= 0) {
+            if (e->timeOffset[i] != 0) {
+                const float length = cgi.Anim_Time(model->tiki, anim[i]);
+
+                times[i] += e->timeOffset[i];
+                if (length > 0 && (cgi.Anim_FlagsSkel(model->tiki, anim[i]) & RP_SKEL_LOOP)) {
+                    times[i] = fmodf(times[i], length);
+                    if (times[i] < 0) {
+                        times[i] += length;
+                    }
+                } else {
+                    times[i] = Com_Clamp(0, Q_max(0.0f, length), times[i]);
+                }
+            }
+            posed->frameInfo[i].index  = anim[i];
+            posed->frameInfo[i].time   = times[i];
+            posed->frameInfo[i].weight = w;
+            e->poseAnim[i]             = anim[i];
+            e->poseTime[i]             = times[i];
+        } else {
+            posed->frameInfo[i].index  = -1;
+            posed->frameInfo[i].weight = 0;
+            e->poseAnim[i]             = -1;
+        }
+    }
+    for (int i = 0; i < RP_POSE_SLOTS / 2; i++) {
+        rpSlot_t *g = &e->ghost[i];
+
+        g->weight *= f;
+        if (g->weight < 0.01f || g->index < 0 || g->index >= numAnims) {
+            g->weight = 0;
+            continue;
+        }
+        // a slot of the copy that nothing uses
+        for (int s = RP_POSE_SLOTS; s < MAX_FRAMEINFOS; s++) {
+            if (!(posed->frameInfo[s].weight > 0)) {
+                posed->frameInfo[s].index  = g->index;
+                posed->frameInfo[s].time   = g->time;
+                posed->frameInfo[s].weight = g->weight;
+                break;
+            }
+        }
+    }
+    posed->actionWeight = Com_Clamp(0, 1, v[RPV_ACTION]);
+
+    // the lean is the roll of the bone controllers, all in proportion: the rest
+    // of their angles stay stock's (the view's pitch)
+    if (leaning || fabsf(v[RPV_LEAN]) > 0.01f) {
+        for (int i = 0; i < NUM_BONE_CONTROLLERS; i++) {
+            vec3_t angles;
+
+            if (es->bone_tag[i] < 0) {
+                continue;
+            }
+            if (cent->interpolate && cent->nextState.bone_tag[i] == es->bone_tag[i]) {
+                angles[PITCH] = LerpAngle(
+                    es->bone_angles[i][PITCH], cent->nextState.bone_angles[i][PITCH], cg.frameInterpolation
+                );
+                angles[YAW] = LerpAngle(
+                    es->bone_angles[i][YAW], cent->nextState.bone_angles[i][YAW], cg.frameInterpolation
+                );
+            } else {
+                angles[PITCH] = es->bone_angles[i][PITCH];
+                angles[YAW]   = es->bone_angles[i][YAW];
+            }
+            angles[ROLL] = e->leanRoll[i] * v[RPV_LEAN];
+            EulerToQuat(angles, e->boneQuat[i]);
+        }
+        posed->bone_quat = e->boneQuat;
+    }
+    return qtrue;
 }
 
 // The shooter's lead from our own commands: each one made since the last
