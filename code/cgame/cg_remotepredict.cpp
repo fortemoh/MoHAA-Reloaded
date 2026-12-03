@@ -869,8 +869,9 @@ void CG_RP_UpdateEntity(centity_t *cent)
  * short stepped the head in one frame).
  * Only the copy that is drawn is posed: the animations' sounds and effects
  * keep stock's timing. The caller must force the pose (cgi.ForceUpdatePose):
- * the footstep checks have already posed the skeleton for this frame from
- * stock's. qfalse: draw model as it is.
+ * the footstep checks may have posed the skeleton for this frame from stock's.
+ * What else reads the drawn skeleton (the shadow's feet, the eye tag, the
+ * team icon) comes after. qfalse: draw model as it is.
  */
 qboolean CG_RP_PoseModel(centity_t *cent, const refEntity_t *model, refEntity_t *posed)
 {
