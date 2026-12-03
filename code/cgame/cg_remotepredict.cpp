@@ -719,9 +719,13 @@ static void CG_RP_Place(rpEnt_t *e, const rpRecord_t *r, const float d[2], float
 
 ahead:
     // the floor RP_EASE_MSEC further on: the drawn height eases toward it,
-    // which takes about that long, so it doesn't trail
+    // which takes about that long, so it doesn't trail. Changed: not for a
+    // player who doesn't move, for whom it is the floor here, just found (two
+    // box traces a frame saved for each player standing still). Not the
+    // server's position with no trace at all: netorigin comes in quarter
+    // units, and the trace finds the height they stand at
     *floorAhead = out[2];
-    if (horizon > 1.0f) {
+    if (horizon > 1.0f && (d[0] != 0.0f || d[1] != 0.0f)) {
         vec3_t pos, piece;
 
         VectorCopy(out, pos);
