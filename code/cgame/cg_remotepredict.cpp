@@ -719,9 +719,13 @@ static void CG_RP_Place(rpEnt_t *e, const rpRecord_t *r, const float d[2], float
 
 ahead:
     // the floor RP_EASE_MSEC further on: the drawn height eases toward it,
-    // which takes about that long, so it doesn't trail
+    // which takes about that long, so it doesn't trail. Changed: not for a
+    // player who doesn't move, for whom it is the floor here, just found (two
+    // box traces a frame saved for each player standing still). Not the
+    // server's position with no trace at all: netorigin comes in quarter
+    // units, and the trace finds the height they stand at
     *floorAhead = out[2];
-    if (horizon > 1.0f) {
+    if (horizon > 1.0f && (d[0] != 0.0f || d[1] != 0.0f)) {
         vec3_t pos, piece;
 
         VectorCopy(out, pos);
@@ -736,11 +740,11 @@ ahead:
 // time (cg.time + lead) is nearest, if nearer than before
 static void CG_RP_RecordDrawn(rpEnt_t *e, const vec3_t pos, const rpRecord_t *r, float lead)
 {
-    const int   fm     = s_server.frameMsec > 0 ? s_server.frameMsec : 50;
-    const float target = (float)cg.time + lead;
-    const int   phase  = ((s_latestTime % fm) + fm) % fm; // server frames needn't start at 0
-    const int   frame  = (int)floorf((target - (float)phase) / (float)fm + 0.5f) * fm + phase;
-    const float dist   = fabsf(target - (float)frame);
+    const int    fm     = s_server.frameMsec > 0 ? s_server.frameMsec : 50;
+    const double target = (double)cg.time + lead; // (CG_RP_UpdateEntity says why double)
+    const int    phase  = ((s_latestTime % fm) + fm) % fm; // server frames needn't start at 0
+    const int    frame  = (int)floor((target - phase) / fm + 0.5) * fm + phase;
+    const float  dist   = (float)fabs(target - frame);
     rpDrawn_t  *d      = &e->drawn[e->drawnHead];
 
     if (e->drawnCount && d->serverTime == frame) {
@@ -778,8 +782,12 @@ void CG_RP_UpdateEntity(centity_t *cent)
     }
     e = &s_ents[es->number];
     r = RP_Newest(&e->rp);
+    // Changed: the target time in double. cg.time is the server's clock, which
+    // runs from the server's start, not the map's: cg.time + s_frameLead was a
+    // float, which past 2^24 ms (4.7 hours up) holds no millisecond, and the
+    // players were drawn at times rounded to 2 ms, then 8 a day up, 16 at three
     if (!s_frameActive || !e->usable || !r || e->lastServerTime < s_latestTime || s_frameLead < 0
-        || !RP_Predict(&e->rp, &s_server, cg.time + s_frameLead, CG_RP_MaxPush(), d, &horizon)) {
+        || !RP_Predict(&e->rp, &s_server, (double)cg.time + s_frameLead, CG_RP_MaxPush(), d, &horizon)) {
         e->shownValid = 0;
         return;
     }
@@ -863,8 +871,9 @@ void CG_RP_UpdateEntity(centity_t *cent)
  * short stepped the head in one frame).
  * Only the copy that is drawn is posed: the animations' sounds and effects
  * keep stock's timing. The caller must force the pose (cgi.ForceUpdatePose):
- * the footstep checks have already posed the skeleton for this frame from
- * stock's. qfalse: draw model as it is.
+ * the footstep checks may have posed the skeleton for this frame from stock's.
+ * What else reads the drawn skeleton (the shadow's feet, the eye tag, the
+ * team icon) comes after. qfalse: draw model as it is.
  */
 qboolean CG_RP_PoseModel(centity_t *cent, const refEntity_t *model, refEntity_t *posed)
 {
@@ -890,8 +899,10 @@ qboolean CG_RP_PoseModel(centity_t *cent, const refEntity_t *model, refEntity_t 
     // in it (G_UpdatePoseInternal keeps the first pose of a frame), so a shot
     // meets the pose the snapshot a frame earlier had: the pose's target is a
     // server frame before the position's.
+    // (the times' difference first: each one is past what a float holds to the
+    // millisecond on a server up for hours, CG_RP_UpdateEntity)
     ahead = Com_Clamp(
-        0, RP_PATH_STEP * RP_PATH_STEPS, (float)cg.time + s_frameLead - (float)s_server.frameMsec - (float)n->serverTime
+        0, RP_PATH_STEP * RP_PATH_STEPS, (float)(cg.time - n->serverTime - s_server.frameMsec) + s_frameLead
     );
     horizon  = Q_max(0.0f, e->frameHorizon - (float)s_server.frameMsec);
     numAnims = cgi.TIKI_NumAnims(model->tiki);

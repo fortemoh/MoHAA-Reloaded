@@ -608,6 +608,14 @@ static void test_pose_lean(void)
     expect_near(RP_PredictLean(-40, -34, 100, max, add, speed, recover), -34 * pow(1 - 0.008 * 15, 12) * (1 - 0.004 * 15), 0.01, "a shrinking lean recovers");
     expect_near(RP_PredictLean(5, 1, 300, max, add, speed, recover), 0, 1e-6, "and stops upright");
     expect_near(RP_PredictLean(-5, -1, 300, max, add, speed, recover), 0, 1e-6, "from the left too");
+    // back to exactly upright: recovered, from either side (from the right it was
+    // taken for crossing over, and run on out to the left)
+    expect_near(RP_PredictLean(0.11f, 0, 100, max, add, speed, recover), 0, 1e-6, "back upright from the right stays upright");
+    expect_near(RP_PredictLean(-0.11f, 0, 100, max, add, speed, recover), 0, 1e-6, "back upright from the left stays upright");
+    expect_near(RP_PredictLean(6, 0, 100, max, add, speed, recover), 0, 1e-6, "a big lean back upright stays upright");
+    expect_true(RP_PredictLean(0.11f, -0.2f, 300, max, add, speed, recover) < -35, "past upright to the left goes on out");
+    expect_true(RP_PredictLean(-10, 5, 300, max, add, speed, recover) > 35, "through upright from the left, on to the other side");
+    expect_true(RP_PredictLean(0, 0.2f, 300, max, add, speed, recover) > 35, "out from upright goes on out");
 
     // no change, no horizon, no leaning allowed
     expect_near(RP_PredictLean(-40, -40, 150, max, add, speed, recover), -40, 1e-6, "a held lean stays");
