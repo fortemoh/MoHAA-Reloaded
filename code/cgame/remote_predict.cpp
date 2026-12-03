@@ -1075,7 +1075,9 @@ void RP_ClickCmd(rpClickLead_t *l, int stamp, double made)
 
 void RP_ClickFrame(rpClickLead_t *l, int time, float fraction, int interval, int subGrid)
 {
-    const double now   = time + fraction;
+    // (in double: an int and a float add as a float, which past 2^24 ms of the
+    // server's clock, 4.7 hours up, holds no millisecond)
+    const double now   = (double)time + fraction;
     const int    stamp = l->lastStamp + interval;
 
     if (interval > 0 && l->lastStamp > 0) {

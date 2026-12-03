@@ -343,8 +343,11 @@ static void test_lead(void)
 // server frames of 50 ms. cmdFrames 0: a command is made by the first
 // picture's frame at or after its time (every frame draws); 1: by a frame of
 // its own at its time, or as soon as the picture's frame, which takes work
-// ms, is done (cl_movefps on the metal branch)
-static void check_click_lead(double frameMs, double uplink, double lossEvery, int cmdFrames, double work, double tolerance)
+// ms, is done (cl_movefps on the metal branch). base: the server's clock at
+// the start (it runs from the server's start: 86400000 a day up)
+static void check_click_lead(
+    double frameMs, double uplink, double lossEvery, int cmdFrames, double work, double tolerance, int base = 0
+)
 {
     static rpClickLead_t l;
     static double        arrival[60000]; // by command number: time it is at the server
@@ -355,16 +358,16 @@ static void check_click_lead(double frameMs, double uplink, double lossEvery, in
     int                  cmds = 1, given = 1, frames = 0, shown = 0, k = 1;
     double               prev = 0, truth = 0, weight = 0;
     const int            total = 20000;
-    int                  serverFrame = 50, acked = 0;
+    int                  serverFrame = base + 50, acked = 0;
 
     RP_ClickReset(&l);
-    stamp[0]   = 0;
-    arrival[0] = 0;
-    made[0]    = 0;
-    for (double t = frameMs; t < total; t += frameMs) {
+    stamp[0]   = base;
+    arrival[0] = base;
+    made[0]    = base;
+    for (double t = base + frameMs; t < base + total; t += frameMs) {
         // the frame's time as the client has it: a millisecond and its part
         const float  part = Q_min((float)(t - (int)t), 0.999f);
-        const double now  = (int)t + part;
+        const double now  = (int)t + (double)part;
 
         // the commands due, with a 10 ms grid
         while (now - stamp[cmds - 1] >= 10) {
@@ -502,6 +505,10 @@ static void test_click_lead(void)
         check_click_lead(7, 73, 0, cmdFrames, 6.5, 0.05);
         // commands held up on the way are left out of the mean
         check_click_lead(4, 40, 100, cmdFrames, 0.3, 2.5);
+        // a server up a day and three days: the clock past what a float holds to
+        // the millisecond (8 and 16 ms apart), measured as at its start
+        check_click_lead(1000.0 / 240, 70, 0, cmdFrames, 0.3, 0.05, 86400000);
+        check_click_lead(7, 73, 0, cmdFrames, 0.3, 0.05, 259200000);
     }
 
     // the sub-grid: a click read by a picture's frame that makes no command, the

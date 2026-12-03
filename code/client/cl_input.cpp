@@ -1705,7 +1705,9 @@ void CL_SendCmd( void ) {
 
 	// the frame that made them read their clicks: its time, for cgame's click lead (Metal port)
 	while ( made < cl.cmdNumber ) {
-		cl.cmdFrameTime[ ++made & CMD_MASK ] = CL_CmdServerTime() + CL_FrameFraction();
+		// (in double: an int and a float add as a float, which past 2^24 ms of
+		// the server's clock, 4.7 hours up, holds no millisecond)
+		cl.cmdFrameTime[ ++made & CMD_MASK ] = (double)CL_CmdServerTime() + CL_FrameFraction();
 	}
 
 	// the sub-grid (cl_movesubgrid): an early usercmd's packet and the split's
