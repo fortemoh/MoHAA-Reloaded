@@ -1225,6 +1225,17 @@ void CG_ProcessPlayerModel()
     cg_forceModel->modified        = qfalse;
 }
 
+// the shadow of a model to be drawn, when it casts one, in range and in view
+static void CG_ModelShadow(centity_t *cent, refEntity_t *model)
+{
+    if (!(cent->currentState.renderfx & RF_DONTDRAW) && (model->renderfx & RF_SHADOW) && cg_shadows->integer
+        && !CG_SimpleDistanceCull(model->origin, Square(1400))
+        && !CG_FrustumCullSphere(model->origin, model->radius + 64)) {
+        // add the shadow
+        CG_EntityShadow(cent, model);
+    }
+}
+
 /*
 ===============
 CG_ModelAnim
@@ -1235,11 +1246,14 @@ void CG_ModelAnim(centity_t *cent, qboolean bDoShaderTime)
     entityState_t *s1;
     entityState_t *sNext = NULL;
     refEntity_t    model;
+    refEntity_t    posed;
+    refEntity_t   *drawn;
     int            i;
     vec3_t         vMins, vMaxs, vTmp;
     const char    *szTagName;
     int            iAnimFlags;
     qboolean       bThirdPerson = qfalse;
+    qboolean       bRemotePlayer;
 
     s1 = &cent->currentState;
 
@@ -1528,11 +1542,15 @@ void CG_ModelAnim(centity_t *cent, qboolean bDoShaderTime)
         }
     }
 
-    if (!(s1->renderfx & RF_DONTDRAW) && (model.renderfx & RF_SHADOW) && cg_shadows->integer
-        && !CG_SimpleDistanceCull(model.origin, Square(1400))
-        && !CG_FrustumCullSphere(model.origin, model.radius + 64)) {
-        // add the shadow
-        CG_EntityShadow(cent, &model);
+    // Changed: another player's shadow, eye tag and team icon come after
+    // remote prediction has posed them (below), from the pose that is drawn.
+    // They came first, posing the skeleton at stock's time, so the shadow's
+    // feet, the tag and the icon lagged the drawn lean and crouch, and the
+    // skeleton was posed twice where the footsteps (stock's time) didn't need it
+    bRemotePlayer = s1->eType == ET_PLAYER && s1->number != cg.snap->ps.clientNum;
+
+    if (!bRemotePlayer) {
+        CG_ModelShadow(cent, &model);
     }
 
     iAnimFlags = 0;
@@ -1603,7 +1621,7 @@ void CG_ModelAnim(centity_t *cent, qboolean bDoShaderTime)
         cent->bFootOnGround_Right = qtrue;
     }
 
-    if (cent->currentState.eType == ET_PLAYER && !(cent->currentState.eFlags & EF_DEAD)) {
+    if (!bRemotePlayer && cent->currentState.eType == ET_PLAYER && !(cent->currentState.eFlags & EF_DEAD)) {
         // Added in Reloaded
         CG_TeamTagEyes(&model, &cent->currentState);
         CG_PlayerTeamIcon(&model, &cent->currentState);
@@ -1760,6 +1778,7 @@ void CG_ModelAnim(centity_t *cent, qboolean bDoShaderTime)
     }
 
     model.reType = RT_MODEL;
+    drawn        = &model;
     if (!(s1->renderfx & RF_DONTDRAW)) {
         cgi.R_Model_GetHandle(model.hModel);
         if (VectorCompare(model.origin, vec3_origin)) {
@@ -1771,19 +1790,21 @@ void CG_ModelAnim(centity_t *cent, qboolean bDoShaderTime)
         // Changed: remote prediction poses another player for the time it draws
         // their position for (CG_RP_PoseModel). The copy is what is drawn; the
         // animations' commands below keep stock's times.
-        if (s1->eType == ET_PLAYER && s1->number != cg.snap->ps.clientNum) {
-            refEntity_t posed;
-
+        if (bRemotePlayer) {
             if (CG_RP_PoseModel(cent, &model, &posed)) {
-                // the skeleton keeps a frame's first pose, and the footstep checks above made one
+                // the skeleton keeps a frame's first pose, and the footstep checks above may have made one
                 cgi.ForceUpdatePose(&posed);
-                cgi.R_AddRefEntityToScene(&posed, s1->parent);
-            } else {
-                cgi.R_AddRefEntityToScene(&model, s1->parent);
+                drawn = &posed;
             }
-        } else {
-            cgi.R_AddRefEntityToScene(&model, s1->parent);
+            CG_ModelShadow(cent, drawn);
         }
+        cgi.R_AddRefEntityToScene(drawn, s1->parent);
+    }
+
+    if (bRemotePlayer && !(cent->currentState.eFlags & EF_DEAD)) {
+        // (Added in Reloaded) after the pose, from the one drawn
+        CG_TeamTagEyes(drawn, &cent->currentState);
+        CG_PlayerTeamIcon(drawn, &cent->currentState);
     }
 
     CG_UpdateEntityEmitters(s1->number, &model, cent);
