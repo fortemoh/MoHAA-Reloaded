@@ -254,6 +254,68 @@ static void test_keys_from_velocity(void)
     }
 }
 
+// A player running forward at yaw 30, from command switchAt on (-1: never)
+// strafing right instead, 6 commands of 8 ms a server frame, fed up to snapshot
+// last; snapshots 10 to 10 + lost - 1 never come. Returns the newest record.
+static const rpRecord_t *feed_lost(rpPlayer_t *p, int switchAt, int lost, int last)
+{
+    const rpServer_t srv   = {0, 50};
+    float            st[4] = {0, 0, 0, 0};
+    int              cmd   = 0;
+
+    RP_Reset(p);
+    for (int s = 0; s <= last; s++) {
+        rpObs_t o;
+
+        for (int c = 0; c < 6; c++, cmd++) {
+            const int strafe = switchAt >= 0 && cmd >= switchAt;
+            RP_PmoveStep(st, 8, strafe ? 0 : 127, strafe ? 127 : 0, 30.0f, 264, 0);
+        }
+        if (s >= 10 && s < 10 + lost) {
+            continue;
+        }
+        memset(&o, 0, sizeof(o));
+        o.serverTime  = 20000 + s * 50;
+        o.trTime      = 10000 + cmd * 8;
+        o.origin[0]   = st[0];
+        o.origin[1]   = st[1];
+        o.velocity[0] = st[2];
+        o.velocity[1] = st[3];
+        o.yaw         = 30.0f;
+        o.runSpeed    = 264;
+        o.legs.cls    = RPL_MOVE;
+        o.legs.run    = 1;
+        o.legs.dir    = switchAt >= 0 && cmd > switchAt ? RPD_RIGHT : RPD_FWD;
+        RP_Ingest(p, &o, &srv);
+    }
+    return RP_Newest(p);
+}
+
+// A snapshot lost on the way: the next one comes two server frames later. The
+// keys are still found over that span, and the snapshot after is no change of
+// keys. Two lost in a row are not bridged.
+static void test_lost_snapshot(void)
+{
+    rpPlayer_t        p;
+    const rpRecord_t *r;
+    const int         dwell = feed_lost(&p, -1, 1, 9)->dwell;
+
+    r = feed_lost(&p, -1, 1, 11);
+    expect_true(r->trans && p.pathValid, "over one lost snapshot: the keys are found, the paths built");
+    expect_true(r->key == 7 && r->sw == 0 && r->dwell == dwell + 1, "over one lost snapshot: the run held on");
+    r = feed_lost(&p, -1, 1, 12);
+    expect_true(r->key == 7 && r->dwell == dwell + 2, "after one lost snapshot: no change of keys");
+
+    // a strafe from the 6th of the 12 commands between the two
+    r = feed_lost(&p, 66, 1, 11);
+    expect_true(r->trans && r->key == 5 && r->sw == 48, "over one lost snapshot: the strafe, from the 6th command");
+    r = feed_lost(&p, 66, 1, 12);
+    expect_true(r->key == 5 && r->dwell == 1, "after one lost snapshot: the strafe held on");
+
+    r = feed_lost(&p, -1, 2, 12);
+    expect_true(!r->trans && r->key < 0 && !p.pathValid, "two lost snapshots: not bridged");
+}
+
 static void test_reset_on_teleport(void)
 {
     rpPlayer_t p;
@@ -870,6 +932,7 @@ int main(void)
     test_physics_matches_pmove();
     test_classify();
     test_keys_from_velocity();
+    test_lost_snapshot();
     test_reset_on_teleport();
     test_stall();
     test_lead();

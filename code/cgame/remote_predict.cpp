@@ -510,9 +510,13 @@ void RP_Ingest(rpPlayer_t *p, const rpObs_t *obs, const rpServer_t *srv)
         cur->jumpIn = (RP_JUMP_DELAY + frame - 1) / frame * frame;
     }
     if (prev) {
-        int dtr = obs->trTime - prev->obs.trTime;
+        int dtr  = obs->trTime - prev->obs.trTime;
+        int step = obs->serverTime - prev->obs.serverTime;
+        // Changed: over a snapshot lost between them (two server frames) too:
+        // the server ran every command between the two command times, and the
+        // keys are found over that span as over one frame's.
         cur->trans = obs->trTime && prev->obs.trTime && obs->teleportBit == prev->obs.teleportBit
-                  && obs->serverTime - prev->obs.serverTime == srv->frameMsec && dtr > 0 && dtr <= 300 && !cur->air
+                  && (step == srv->frameMsec || step == 2 * srv->frameMsec) && dtr > 0 && dtr <= 300 && !cur->air
                   && !prev->air;
     }
     RP_Infer(p, srv);
