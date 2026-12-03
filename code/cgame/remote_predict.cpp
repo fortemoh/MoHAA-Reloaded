@@ -723,7 +723,12 @@ float RP_PredictLean(
     if (!(horizonMsec > 0) || leanMax <= 0 || fabsf(cur - prev) <= RP_LEAN_EPS) {
         return cur;
     }
-    out = fabsf(cur) > fabsf(prev) || (cur > 0) != (prev > 0);
+    // Changed: a lean that came back to 0 (as sent: under about 0.1 degree)
+    // has recovered (bg_pmove's recovery stops there), not crossed over.
+    // (cur > 0) != (prev > 0) counted 0 as the left: a lean from the right
+    // back to upright was run on out to the left (15 to 24 degrees over a 50
+    // to 90 ms horizon at AA's settings, more with more ping)
+    out = fabsf(cur) > fabsf(prev) || (cur != 0 && (cur > 0) != (prev > 0));
     while (left > 0) {
         const float frametime = (left < RP_PATH_STEP ? left : (float)RP_PATH_STEP) * 0.001f;
 
