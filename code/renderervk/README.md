@@ -638,7 +638,9 @@ below are done.
   the press on average instead of 10.0 (95th percentile 12.3 instead of
   17.5), a click 3.1 instead of 6.1; at 250 with `cl_movefps 125` forward
   3.7 instead of 5.5; no command waits any more; at 250 with
-  `cl_movefps 100` nothing changes (see Performance, Command rate)
+  `cl_movefps 100` nothing changes (see Performance, Command rate). Since
+  2026-12-06 (issue #4) a reliable command gets one packet of its own,
+  not one every 8 ms until acknowledged
 - the temporal path (2026-10-26, Plan 41, the renderer; the user's request:
   what modern ambient occlusion and anti-aliasing need first): with
   `r_temporal 1` (latched, off by default) the 3D views of a frame are
@@ -5439,7 +5441,10 @@ packet with a new command only while that command's server time is less
 than 1000 / `cl_maxpackets` past the server time of the last packet's
 newest command, and sends at once when it is earlier (the grid started
 again); a packet without a new command (reliable commands only) and
-`cl_movefps 0` count real time as before. The grid's commands are a whole
+`cl_movefps 0` count real time as before. Since 2026-12-06 (issue #4) a
+reliable command newer than the last packet's (`p_reliableSequence`) gets
+one such packet, not one every 8 ms until acknowledged. The grid's
+commands are a whole
 step apart in server time, so at the defaults (`cl_maxpackets 125`, 8 ms;
 `cl_movefps` 85 to 125, 8 to 11 ms) each goes out in the frame that makes
 it. Counted in real time they didn't: a command made by a frame less than

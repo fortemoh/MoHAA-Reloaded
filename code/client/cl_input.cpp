@@ -1316,6 +1316,15 @@ qboolean CL_ReadyToSendPacket( void ) {
 	}
 	oldPacketNum = (clc.netchan.outgoingSequence - 1) & PACKET_MASK;
 
+	// a reliable command no packet has carried yet (a weapon switch, a
+	// reload, a chat line) goes once cl_maxpackets allows in real time, with
+	// or without a new usercmd; the packets after carry it with their
+	// usercmds until the server has it
+	if ( clc.reliableSequence > cl.outPackets[ oldPacketNum ].p_reliableSequence
+		&& cls.realtime - cl.outPackets[ oldPacketNum ].p_realtime >= 1000 / cl_maxpackets->integer ) {
+		return qtrue;
+	}
+
 	// the sub-grid's usercmds (cl_movesubgrid) go at once: cl_maxpackets
 	// would hold one made half a step after the packet before
 	if ( cmd_sub.send && cl.cmdNumber != cl.outPackets[ oldPacketNum ].p_cmdNumber ) {
@@ -1520,6 +1529,7 @@ void CL_WritePacket( void ) {
 	cl.outPackets[ packetNum ].p_realtime = cls.realtime;
 	cl.outPackets[ packetNum ].p_serverTime = oldcmd->serverTime;
 	cl.outPackets[ packetNum ].p_cmdNumber = cl.cmdNumber;
+	cl.outPackets[ packetNum ].p_reliableSequence = clc.reliableSequence;
 	cl.outPackets[ packetNum ].p_eyeinfo = eyeInfo;
 	clc.lastPacketSentTime = cls.realtime;
 
@@ -1556,11 +1566,12 @@ void CL_SendCmd( void ) {
 	// we create commands even if a demo is playing,
 	CL_CreateNewCommands();
 
-	// nothing new for the server: no usercmd since the last packet and no
-	// reliable command waiting
+	// nothing new for the server: no usercmd and no reliable command since
+	// the last packet (one sent rides with the usercmds until the server
+	// has it, without packets of its own)
 	if ( clc.state == CA_ACTIVE
 		&& cl.cmdNumber == cl.outPackets[ ( clc.netchan.outgoingSequence - 1 ) & PACKET_MASK ].p_cmdNumber
-		&& clc.reliableSequence <= clc.reliableAcknowledge ) {
+		&& clc.reliableSequence <= cl.outPackets[ ( clc.netchan.outgoingSequence - 1 ) & PACKET_MASK ].p_reliableSequence ) {
 		return;
 	}
 
