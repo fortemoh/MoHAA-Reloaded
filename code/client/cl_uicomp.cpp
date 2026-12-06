@@ -98,7 +98,7 @@ static const char *const comp_menuCvars[] = {
     "ui_hud_vote_prompt", "ui_hud_vote_tally", "ui_hud_vote_text", "ui_hud_vote_time", "ui_hud_weapons_on",
     "ui_hud_cards_allies", "ui_hud_cards_axis", "ui_hud_cards_on", "ui_hud_feed_under", "ui_hud_follow_team",
     "ui_hud_never", "ui_hud_classic", "ui_hud_chat_low", "ui_hud_kf_cs", "ui_hud_kf_beside", "ui_hud_kf_text",
-    "ui_hud_kf_low",
+    "ui_hud_kf_low", "ui_hud_clip_on",
 };
 
 // the accent (cg_hud_accent, the HUD's pale yellow by default) and its
@@ -1326,6 +1326,10 @@ void UI_CompHud_Frame(void)
     // in hand, also in the ammo: 1 / 6)
     const bool  ammo   = weapon[0] && (ps->stats[STAT_CLIPAMMO] >= 0 || ps->stats[STAT_AMMO] > 0)
                     && !(ps->stats[STAT_EQUIPPED_WEAPON] & WEAPON_CLASS_GRENADE);
+    // a held weapon's one-round clip (the bazooka's, the panzerschreck's) the
+    // server also counts in the ammo, the max one up (not a turret's: no ammo,
+    // no max): the total alone, as stock, no clip nor divider (ui_hud_clip_on)
+    const bool  total  = ps->stats[STAT_MAXCLIPAMMO] == 1 && ps->stats[STAT_MAXAMMO];
     const int   team   = ps->stats[STAT_TEAM];
     const int   attacker = ps->stats[STAT_ATTACKERCLIENT];
     vec3_t      angles;
@@ -1424,11 +1428,8 @@ void UI_CompHud_Frame(void)
     Comp_SetI("ui_hud_health", health);
     Comp_SetF("ui_hud_health_frac", Com_Clamp(0.0f, 1.0f, (float)health / maxHealth));
     Comp_Set("ui_hud_health_col", health < Comp_Cvar("cg_hud_lowhealth")->value * maxHealth ? "0.753 0.188 0.129 1" : Comp_Cvar("ui_hud_acc")->string);
-    Comp_SetI("ui_hud_clip", ps->stats[STAT_CLIPAMMO]);
-    // the spare, as a gun's: a held weapon's one-round clip (the bazooka's,
-    // the panzerschreck's) the server also counts in the ammo, the max one up
-    // (not a turret's: no ammo, no max)
-    Comp_SetI("ui_hud_ammo", ps->stats[STAT_AMMO] - (ps->stats[STAT_MAXCLIPAMMO] == 1 && ps->stats[STAT_MAXAMMO] ? ps->stats[STAT_CLIPAMMO] : 0));
+    Comp_Set("ui_hud_clip", total ? "" : va("%d", ps->stats[STAT_CLIPAMMO]));
+    Comp_SetI("ui_hud_ammo", ps->stats[STAT_AMMO]);
 
     // the score box: Allies | Axis under the timer, or self | the leader
     // ("-" while a score isn't known; a score can be below 0). The teams'
@@ -1660,6 +1661,7 @@ void UI_CompHud_Frame(void)
         flag("ui_hud_health_on", strip && Comp_Int("cg_hud_health"));
         flag("ui_hud_badge_on", strip && Comp_Int("cg_hud_badge"));
         flag("ui_hud_ammo_on", strip && ammo && Comp_Int("cg_hud_ammo"));
+        flag("ui_hud_clip_on", !total);
         flag("ui_hud_weapons_on", strip && Comp_Int("cg_hud_ammo"));
         flag("ui_hud_follow_on", following && Comp_Int("cg_hud_following") && show);
         flag("ui_hud_hurt_on", Comp_Cvar("ui_hud_hurt")->string[0] && Comp_Int("cg_hud_attacker") && show);
