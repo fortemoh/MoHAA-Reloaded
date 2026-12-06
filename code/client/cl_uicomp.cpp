@@ -91,7 +91,7 @@ static const char *const comp_menuCvars[] = {
     "ui_hud_charge_on", "ui_hud_clip", "ui_hud_compass_on", "ui_hud_compass_ring", "ui_hud_corners", "ui_hud_count_allies",
     "ui_hud_count_axis", "ui_hud_count_on", "ui_hud_dmg_alpha", "ui_hud_dmg_angle", "ui_hud_follow",
     "ui_hud_follow_col", "ui_hud_follow_on", "ui_hud_health", "ui_hud_health_col", "ui_hud_health_frac",
-    "ui_hud_health_on", "ui_hud_hurt", "ui_hud_hurt_col", "ui_hud_hurt_on", "ui_hud_jail_allies", "ui_hud_jail_axis",
+    "ui_hud_health_on", "ui_hud_hurt", "ui_hud_hurt_on", "ui_hud_jail_allies", "ui_hud_jail_axis",
     "ui_hud_jail_on", "ui_hud_msgs_c", "ui_hud_msgs_r",
     "ui_hud_radar_on", "ui_hud_score_l", "ui_hud_score_lc", "ui_hud_score_on", "ui_hud_score_r",
     "ui_hud_score_rc", "ui_hud_stopwatch", "ui_hud_stopwatch_on", "ui_hud_timer", "ui_hud_vote_on",
@@ -1547,7 +1547,6 @@ void UI_CompHud_Frame(void)
         Comp_Set("ui_hud_follow_col", following ? Comp_TeamColor(fteam) : "1 1 1 1");
         Comp_Set("ui_hud_follow_team", fteam == TEAM_AXIS ? "axis" : fteam == TEAM_ALLIES ? "allies" : "");
         Comp_Set("ui_hud_hurt", attacker >= 0 && attacker < MAX_CLIENTS ? Comp_Name(attacker) : "");
-        Comp_Set("ui_hud_hurt_col", Comp_TeamColor(Comp_Side(attacker)));
     }
 
     // a vote
