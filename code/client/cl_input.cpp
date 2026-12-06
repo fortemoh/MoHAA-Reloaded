@@ -1515,11 +1515,13 @@ void CL_WritePacket( void ) {
 		}
 	}
 	else {
-        eyeInfo.ofs[0] = 0;
-        eyeInfo.ofs[1] = 0;
-        eyeInfo.ofs[2] = 0;
-        eyeInfo.angles[0] = cl.viewangles[0];
-        eyeInfo.angles[1] = cl.viewangles[1];
+		// no usercmd (a reliable command's own packet): the server reads no
+		// eye info from it and keeps the last packet's, so this one records
+		// the last one's eye info and usercmd time (oldcmd is nullcmd), for
+		// the next packet's delta and CL_ReadyToSendPacket
+		oldPacketNum = ( clc.netchan.outgoingSequence - 1 ) & PACKET_MASK;
+		eyeInfo = cl.outPackets[ oldPacketNum ].p_eyeinfo;
+		nullcmd.serverTime = cl.outPackets[ oldPacketNum ].p_serverTime;
 	}
 
 	//

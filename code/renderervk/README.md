@@ -640,7 +640,9 @@ below are done.
   3.7 instead of 5.5; no command waits any more; at 250 with
   `cl_movefps 100` nothing changes (see Performance, Command rate). Since
   2026-12-06 (issue #4) a reliable command gets one packet of its own,
-  not one every 8 ms until acknowledged
+  not one every 8 ms until acknowledged; such a packet keeps the last
+  packet's eye info and command time, and the ping counts from the packet
+  that first carried the command
 - the temporal path (2026-10-26, Plan 41, the renderer; the user's request:
   what modern ambient occlusion and anti-aliasing need first): with
   `r_temporal 1` (latched, off by default) the 3D views of a frame are
@@ -5443,7 +5445,17 @@ newest command, and sends at once when it is earlier (the grid started
 again); a packet without a new command (reliable commands only) and
 `cl_movefps 0` count real time as before. Since 2026-12-06 (issue #4) a
 reliable command newer than the last packet's (`p_reliableSequence`) gets
-one such packet, not one every 8 ms until acknowledged. The grid's
+one such packet, not one every 8 ms until acknowledged. Such a packet
+carries no new command (with `cl_packetdup 0` none, and no eye info), so
+it records the last packet's eye info and command time, the ones the
+server holds, instead of a stand-in (no eye offset, `cl.viewangles`) and
+0, and `CL_ParseSnapshot`'s ping skips it, counting from the packet that
+first carried the command. Measured on `metal` (the same code, 20 ms each
+way): with `cl_packetdup 0` the next packet's eye-info delta started from
+a value the server didn't hold after 19 of 19 such packets before, 0 of 23
+after; the ping read 8 to 9 ms low on 6 of 328 snapshots at
+`cl_packetdup 1` and up to 71 ms low on 34 of 328 at 0 before, never
+after (remote prediction's lead and the lagometer use it). The grid's
 commands are a whole
 step apart in server time, so at the defaults (`cl_maxpackets 125`, 8 ms;
 `cl_movefps` 85 to 125, 8 to 11 ms) each goes out in the frame that makes
