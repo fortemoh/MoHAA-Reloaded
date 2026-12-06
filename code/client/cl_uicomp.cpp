@@ -1321,8 +1321,11 @@ void UI_CompHud_Frame(void)
                                 && ps->stats[STAT_INFOCLIENT] >= 0 && ps->stats[STAT_INFOCLIENT] < MAX_CLIENTS;
     const char *weapon = Comp_HandWeapon();
     // the ammo shown for what has a clip or ammo: not for an item with
-    // neither (the binoculars, the papers: -1 and 0), as the stock HUD
-    const bool  ammo   = weapon[0] && (ps->stats[STAT_CLIPAMMO] >= 0 || ps->stats[STAT_AMMO] > 0);
+    // neither (the binoculars, the papers: -1 and 0), as the stock HUD; nor
+    // for a grenade, its count beside it in the weapons (its "clip" is the one
+    // in hand, also in the ammo: 1 / 6)
+    const bool  ammo   = weapon[0] && (ps->stats[STAT_CLIPAMMO] >= 0 || ps->stats[STAT_AMMO] > 0)
+                    && !(ps->stats[STAT_EQUIPPED_WEAPON] & WEAPON_CLASS_GRENADE);
     const int   team   = ps->stats[STAT_TEAM];
     const int   attacker = ps->stats[STAT_ATTACKERCLIENT];
     vec3_t      angles;
