@@ -1062,12 +1062,21 @@ qboolean CL_ReadyToSendPacket( void ) {
 	}
 	oldPacketNum = (clc.netchan.outgoingSequence - 1) & PACKET_MASK;
 	delta = cls.realtime -  cl.outPackets[ oldPacketNum ].p_realtime;
+	// a reliable command no packet has carried yet (a weapon switch, a
+	// reload, a chat line) goes once cl_maxpackets allows in real time, with
+	// or without a new usercmd; the packets after carry it with their
+	// usercmds until the server has it
+	if ( clc.reliableSequence > cl.outPackets[ oldPacketNum ].p_reliableSequence
+		&& delta >= 1000 / cl_maxpackets->integer ) {
+		return qtrue;
+	}
 	// cl_movefps (Metal port): the usercmds' own time, the grid's (the time
 	// delta's corrections bring them 7 or 10 ms apart in real time at 125, so
 	// the rate counted in real time would hold some for the next packet);
 	// a grid started again, and the sub-grid's early usercmd and the split's
-	// rest (cl_movesubgrid), send at once
-	if ( cmd_interval ) {
+	// rest (cl_movesubgrid), send at once; a frame without a new usercmd (a
+	// reliable command's) counts real time
+	if ( cmd_interval && cl.cmdNumber != cl.outPackets[ oldPacketNum ].p_cmdNumber ) {
 		delta = cl.cmds[ cl.cmdNumber & CMD_MASK ].serverTime - cl.outPackets[ oldPacketNum ].p_serverTime;
 		if ( delta < 0 || cmd_subSend ) {
 			return qtrue;
@@ -1253,11 +1262,13 @@ void CL_WritePacket( void ) {
 		}
 	}
 	else {
-        eyeInfo.ofs[0] = 0;
-        eyeInfo.ofs[1] = 0;
-        eyeInfo.ofs[2] = 0;
-        eyeInfo.angles[0] = cl.viewangles[0];
-        eyeInfo.angles[1] = cl.viewangles[1];
+		// no usercmd (a reliable command's own packet, Metal port): the
+		// server reads no eye info from it and keeps the last packet's, so
+		// this one records the last one's eye info and usercmd time (oldcmd
+		// is nullcmd), for the next packet's delta and CL_ReadyToSendPacket
+		oldPacketNum = ( clc.netchan.outgoingSequence - 1 ) & PACKET_MASK;
+		eyeInfo = cl.outPackets[ oldPacketNum ].p_eyeinfo;
+		nullcmd.serverTime = cl.outPackets[ oldPacketNum ].p_serverTime;
 	}
 
 	//
@@ -1267,6 +1278,7 @@ void CL_WritePacket( void ) {
 	cl.outPackets[ packetNum ].p_realtime = cls.realtime;
 	cl.outPackets[ packetNum ].p_serverTime = oldcmd->serverTime;
 	cl.outPackets[ packetNum ].p_cmdNumber = cl.cmdNumber;
+	cl.outPackets[ packetNum ].p_reliableSequence = clc.reliableSequence;
 	cl.outPackets[ packetNum ].p_eyeinfo = eyeInfo;
 	clc.lastPacketSentTime = cls.realtime;
 
@@ -1656,7 +1668,8 @@ void CL_SendCmd( void ) {
 	// The decoupled mode (cl_movefps, Metal port): the mouse turns the view
 	// every frame; the usercmds come on their grid of server time
 	// (CL_CmdGrid), each with the input since the one before, as a frame's
-	// in the stock mode; only usercmds send packets.
+	// in the stock mode; only usercmds send packets, and a reliable command
+	// no packet has carried yet.
 	cmd_interval = CL_CmdInterval();
 	cmd_count = 1;
 	if ( !cmd_interval ) {
@@ -1690,7 +1703,14 @@ void CL_SendCmd( void ) {
 			}
 		}
 
+		// no usercmd this frame: a packet only for a reliable command no
+		// packet has carried yet (CL_ReadyToSendPacket)
 		if ( !cmd_count ) {
+			if ( clc.state == CA_ACTIVE
+				&& clc.reliableSequence > cl.outPackets[ ( clc.netchan.outgoingSequence - 1 ) & PACKET_MASK ].p_reliableSequence
+				&& CL_ReadyToSendPacket() ) {
+				CL_WritePacket();
+			}
 			return;
 		}
 

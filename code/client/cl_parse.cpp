@@ -392,6 +392,12 @@ void CL_ParseSnapshot( msg_t *msg ) {
 	// calculate ping time
 	for ( i = 0 ; i < PACKET_BACKUP ; i++ ) {
 		packetNum = ( clc.netchan.outgoingSequence - 1 - i ) & PACKET_MASK;
+		// a packet without a new usercmd (a reliable command's own, Metal
+		// port) only repeats the last one: the ping counts from the packet
+		// that first carried it
+		if ( cl.outPackets[ packetNum ].p_cmdNumber == cl.outPackets[ ( packetNum - 1 ) & PACKET_MASK ].p_cmdNumber ) {
+			continue;
+		}
 		if ( cl.snap.ps.commandTime >= cl.outPackets[ packetNum ].p_serverTime ) {
 			cl.snap.ping = cls.realtime - cl.outPackets[ packetNum ].p_realtime;
 			break;
