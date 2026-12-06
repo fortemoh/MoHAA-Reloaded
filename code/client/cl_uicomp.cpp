@@ -1425,7 +1425,10 @@ void UI_CompHud_Frame(void)
     Comp_SetF("ui_hud_health_frac", Com_Clamp(0.0f, 1.0f, (float)health / maxHealth));
     Comp_Set("ui_hud_health_col", health < Comp_Cvar("cg_hud_lowhealth")->value * maxHealth ? "0.753 0.188 0.129 1" : Comp_Cvar("ui_hud_acc")->string);
     Comp_SetI("ui_hud_clip", ps->stats[STAT_CLIPAMMO]);
-    Comp_SetI("ui_hud_ammo", ps->stats[STAT_AMMO]);
+    // the spare, as a gun's: a held weapon's one-round clip (the bazooka's,
+    // the panzerschreck's) the server also counts in the ammo, the max one up
+    // (not a turret's: no ammo, no max)
+    Comp_SetI("ui_hud_ammo", ps->stats[STAT_AMMO] - (ps->stats[STAT_MAXCLIPAMMO] == 1 && ps->stats[STAT_MAXAMMO] ? ps->stats[STAT_CLIPAMMO] : 0));
 
     // the score box: Allies | Axis under the timer, or self | the leader
     // ("-" while a score isn't known; a score can be below 0). The teams'
