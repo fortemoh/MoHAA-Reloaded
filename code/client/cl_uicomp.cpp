@@ -1321,8 +1321,11 @@ void UI_CompHud_Frame(void)
                                 && ps->stats[STAT_INFOCLIENT] >= 0 && ps->stats[STAT_INFOCLIENT] < MAX_CLIENTS;
     const char *weapon = Comp_HandWeapon();
     // the ammo shown for what has a clip or ammo: not for an item with
-    // neither (the binoculars, the papers: -1 and 0), as the stock HUD
-    const bool  ammo   = weapon[0] && (ps->stats[STAT_CLIPAMMO] >= 0 || ps->stats[STAT_AMMO] > 0);
+    // neither (the binoculars, the papers: -1 and 0), as the stock HUD; nor
+    // for a grenade, its count beside it in the weapons (its "clip" is the one
+    // in hand, also in the ammo: 1 / 6)
+    const bool  ammo   = weapon[0] && (ps->stats[STAT_CLIPAMMO] >= 0 || ps->stats[STAT_AMMO] > 0)
+                    && !(ps->stats[STAT_EQUIPPED_WEAPON] & WEAPON_CLASS_GRENADE);
     const int   team   = ps->stats[STAT_TEAM];
     const int   attacker = ps->stats[STAT_ATTACKERCLIENT];
     vec3_t      angles;
@@ -1530,7 +1533,7 @@ void UI_CompHud_Frame(void)
     }
 
     // who you follow, who last hurt you (the player aimed at: the cgame's tag
-    // over their head, UI_DrawTeamTag; who killed you: the kill feed)
+    // over their head, UI_DrawTeamTag)
     if (full) {
         const int info  = ps->stats[STAT_INFOCLIENT];
         // (the plate's icon and colour their side, as the CS2 strip's badge: Comp_Side)
@@ -1656,8 +1659,7 @@ void UI_CompHud_Frame(void)
         flag("ui_hud_ammo_on", strip && ammo && Comp_Int("cg_hud_ammo"));
         flag("ui_hud_weapons_on", strip && Comp_Int("cg_hud_ammo"));
         flag("ui_hud_follow_on", following && Comp_Int("cg_hud_following") && show);
-        // (not while you lie dead: the kill feed has who killed you)
-        flag("ui_hud_hurt_on", Comp_Cvar("ui_hud_hurt")->string[0] && Comp_Int("cg_hud_attacker") && show && (health > 0 || spectating));
+        flag("ui_hud_hurt_on", Comp_Cvar("ui_hud_hurt")->string[0] && Comp_Int("cg_hud_attacker") && show);
         flag("ui_hud_charge_on", comp.charging && Comp_Int("cg_hud_grenadecharge"));
         flag("ui_hud_vote_on", atoi(CL_ConfigString(CS_VOTE_TIME)) && Comp_Int("cg_hud_vote"));
         if (!Comp_Int("cg_hud_stopwatch")) {
