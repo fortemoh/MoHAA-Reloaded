@@ -1762,7 +1762,9 @@ void UI_DrawTeamTag(int client, float x, float y, int health)
     const std::string name  = RL_Ellipsize(v, Comp_Name(client), TTAG_NAME, true, TTAG_MAXW);
     const float       capN  = TTAG_NAME * 0.81f, capH = TTAG_HEALTH * 0.81f; // (Oswald's capitals)
     const float       half  = Q_max(RL_TextW(v, name.c_str(), TTAG_NAME, true), TTAG_ARROW_W) * 0.5f + 4.0f;
-    float             cx    = x / v.s, tip = y / v.s, base;
+    // (its point on a whole pixel: the name, health and arrow, each rounded
+    // to the pixel, then keep their places to one another as it moves)
+    float             cx    = floorf(x + 0.5f) / v.s, tip = floorf(y + 0.5f) / v.s, base;
     char              hs[8];
     int               ax, ay, aw, ah, o;
 
