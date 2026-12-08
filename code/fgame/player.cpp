@@ -3065,7 +3065,12 @@ void Player::Dead(Event *ev)
 
     if (g_gametype->integer != GT_SINGLE_PLAYER) {
         if (dmManager.AllowRespawn()) {
-            respawn_time = level.time + 1.0f;
+            //
+            // Changed in OPM (SD-103)
+            //  Stock waits another second here. The death animation
+            //  that has just ended is the wait.
+            //
+            respawn_time = level.time;
         } else {
             respawn_time = level.time + 2.0f;
         }
