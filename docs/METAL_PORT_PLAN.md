@@ -2872,8 +2872,8 @@ And as drawn, for the one tracked player with the fade after each snapshot taken
 
 | | today's error (direct / relay / jitter) | direct | relay | jitter |
 |---|---|---|---|---|
-| L mean (the lagometer's) | 1.2 to 1.5 / 4.3 to 5.9 / 5.0 to 5.9 | −0.0052 ± 0.0017 | −0.0511 ± 0.0141 | −0.0259 ± 0.0153 |
-| L, each update's worst | | −0.0027 ± 0.0020 | −0.0945 ± 0.0338 | −0.0384 ± 0.0176 |
+| L mean (the lagometer's) | 1.19 to 1.38 / 4.61 to 5.97 / 4.97 to 5.89 | −0.0052 ± 0.0017 | −0.0511 ± 0.0141 | −0.0259 ± 0.0153 |
+| L, each update's worst | 2.49 to 2.96 / 8.38 to 11.09 / 6.62 to 11.76 | −0.0027 ± 0.0020 | −0.0945 ± 0.0338 | −0.0384 ± 0.0176 |
 | E (end to end) | 3.22 to 3.46 / 5.65 to 6.77 / 6.05 to 6.84 | −0.0038 ± 0.0011 | −0.0429 ± 0.0116 | −0.0173 ± 0.0132 |
 
 The plain mean of the four runs' differences is below zero in all nine (direct −0.0085, −0.0097, −0.0184 for E, L and worst; relay −0.0404, −0.0480, −0.1041; jitter −0.0567, −0.0735, −0.1313); of the 12 runs none is larger by more than one standard error in E (the largest +0.0111 ± 0.0172). *The height:* closer in every run, pooled −0.33 ± 0.04 direct, −0.45 ± 0.07 relay, −0.85 ± 0.10 jitter. *The jumps in the game* (every player, 876,410 steps of the placed position): of more than 2 units **586 against 12**, more than 4: 421 against 2, more than 8: 236 against 0, more than 16: 37 against 0; the largest 31.2 against 5.0. As drawn, the tracked player (296 s): 200 against 5, on a presented image 174 against 5; today's on the direct connection uncapped 30 a minute this time (0.9 in session 121's logs, 2.5 in the first sitting: it depends on where the tracked bot walks). *The cost:* uncapped with a busy view (45.1 entity calls a frame) 3.519 µs a frame with the cvar 0 and 3.758 with 1, **+239 ± 25 ns**; at 480 (17.5 calls) 2.346 and 2.524, +178 ± 90; the trial (2.3 calls) +2 ± 11; about 5 ns an entity call, as at the first sitting (+59 ns at 11.2 calls), every block on a performance core.
