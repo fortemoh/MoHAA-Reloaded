@@ -52,6 +52,7 @@ static cvar_t *cg_remotePredictionMaxLead;
 static cvar_t *cg_remotePredictionPush;
 static cvar_t *cg_remotePredictionSmooth;
 static cvar_t *cg_remotePredictionPose;
+static cvar_t *cg_remotePredictionPlace;
 static cvar_t *cl_movefps; // the client registers it; cgame reads it here (the vulkan branch keeps it in cg_main.c)
 static cvar_t *cl_movesubgrid;
 
@@ -63,6 +64,8 @@ static cvar_t *cl_movesubgrid;
 #define RP_FLOORMAX  8           // floor checks at most (128 units of move)
 #define RP_EASE_MSEC 25.0f       // a grounded player's height eases onto a new step this fast (time constant)
 #define RP_WALK_NORMAL 0.7f      // bg_pmove's MIN_WALK_NORMAL: steeper ground can't be walked on
+#define RP_OVERCLIP    1.001f    // bg_pmove's OVERCLIP: a slide leaves the plane it is clipped to by a hair
+#define RP_NUDGE       0.05f     // and by this much (units) when it meets the same plane again
 #define RP_POSE_SLOTS  4         // a player's legs are animation slots 0 and 1, the torso 2 and 3
 #define RP_POSE_FADE_MSEC 30.0f  // a new snapshot's change of pose fades in this fast (a third left after it)
 #define RP_PELVIS_BONE 3         // bg_local.h's PELVIS_TAG: its roll is 0.8 of the lean (PmoveAdjustAngleSettings)
@@ -155,6 +158,7 @@ static qboolean   s_readGap;        // snapshots went unread (prediction off): t
 // per frame (CG_RP_BeginFrame): only a snapshot changes them
 static qboolean s_frameActive;
 static float    s_frameLead;
+static int      s_place; // cg_remotePredictionPlace
 
 void CG_RP_RegisterCvars(void)
 {
@@ -170,6 +174,10 @@ void CG_RP_RegisterCvars(void)
     // Added: pose the player for the same time as the position (their lean,
     // crossblends such as crouching, and how far into its animations)
     cg_remotePredictionPose = cgi.Cvar_Get("cg_remotePredictionPose", "1", CVAR_ARCHIVE);
+    // Added: place the predicted move in the map as bg_pmove moves a player
+    // (CG_RP_Slide, CG_RP_WalkPiece and CG_RP_Place say what changes). 0: the
+    // placement from before, kept as a way back
+    cg_remotePredictionPlace = cgi.Cvar_Get("cg_remotePredictionPlace", "1", CVAR_ARCHIVE);
     cl_movefps     = cgi.Cvar_Get("cl_movefps", "100", 0);
     cl_movesubgrid = cgi.Cvar_Get("cl_movesubgrid", "1", 0);
 }
@@ -523,21 +531,39 @@ static qboolean CG_RP_Active(void)
 
 // a box move that slides along what it hits, as PM_SlideMove does (up to three
 // surfaces); the share of the move made, -1 when it starts stuck
+//
+// Added, with cg_remotePredictionPlace. bg_pmove moves a player
+// as a capsule (every one of its traces asks for the cylinder); a box of the
+// same size stands a unit and more higher on any slope and is in the floor
+// where the server has the player, so on a ramp the move started stuck or
+// touching. And three things PM_SlideMove does that this slide did not: a
+// plane too steep to walk on is a wall (the slide doesn't climb it); the move
+// is clipped a hair off the plane (OVERCLIP); a plane met again is left by a
+// nudge. Without the last two a move that starts touching a plane and runs
+// along it got all the way or nowhere, by the trace's rounding, from one
+// millisecond of the target time to the next. Four surfaces, as PM_SlideMove.
 static float CG_RP_Slide(rpEnt_t *e, const vec3_t from, const vec3_t move, int number, vec3_t out)
 {
-    trace_t tr;
-    vec3_t  start, left, end;
-    float   made = 0, total = VectorLength(move);
+    trace_t   tr;
+    vec3_t    start, left, end, last;
+    float     made = 0, total = VectorLength(move);
+    int       haveLast = 0;
+    const int bumps    = s_place ? 4 : 3;
 
     VectorCopy(from, start);
     VectorCopy(move, left);
     VectorCopy(from, out);
-    for (int bump = 0; bump < 3; bump++) {
+    for (int bump = 0; bump < bumps; bump++) {
         float into;
 
         VectorAdd(start, left, end);
-        CG_Trace(&tr, start, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qfalse, qfalse, "CG_RP_Slide");
+        CG_Trace(&tr, start, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, s_place ? qtrue : qfalse, qfalse, "CG_RP_Slide");
         if (tr.startsolid || tr.allsolid) {
+            if (s_place && bump) {
+                // (the share, as everywhere else: this returned the distance, so a
+                // slide that ended in a crease of the terrain counted as not blocked)
+                break;
+            }
             return bump ? made : -1;
         }
         VectorCopy(tr.endpos, out);
@@ -547,12 +573,44 @@ static float CG_RP_Slide(rpEnt_t *e, const vec3_t from, const vec3_t move, int n
         }
         VectorCopy(tr.endpos, start);
         VectorScale(left, 1.0f - tr.fraction, left);
+        if (s_place) {
+            if (tr.plane.normal[2] < RP_WALK_NORMAL && tr.plane.normal[2] > 0 && DotProduct(tr.plane.normal, left) <= 0) {
+                tr.plane.normal[2] = 0;
+                VectorNormalize(tr.plane.normal);
+            }
+            if (haveLast && DotProduct(tr.plane.normal, last) > 0.99f) {
+                VectorMA(left, RP_NUDGE, tr.plane.normal, left);
+                continue;
+            }
+            VectorCopy(tr.plane.normal, last);
+            haveLast = 1;
+        }
         into = DotProduct(left, tr.plane.normal);
         if (into < 0) {
+            if (s_place) {
+                into *= RP_OVERCLIP;
+            }
             VectorMA(left, -into, tr.plane.normal, left);
         }
     }
     return total > 0 ? made / total : 1;
+}
+
+// Added (cg_remotePredictionPlace): down from there to the floor, at most a step
+// under floorZ. A slide can end touching what it slid along, and a trace from
+// there starts in it: then from a unit higher, as PM_CorrectAllSolid looks around
+static void CG_RP_Settle(rpEnt_t *e, const vec3_t from, float floorZ, int number, trace_t *tr)
+{
+    vec3_t start, end;
+
+    VectorCopy(from, start);
+    VectorCopy(from, end);
+    end[2] = floorZ - RP_STEPSIZE - 2;
+    CG_Trace(tr, start, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qtrue, qfalse, "CG_RP_Settle");
+    if (tr->startsolid || tr->allsolid) {
+        start[2] += 1;
+        CG_Trace(tr, start, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qtrue, qfalse, "CG_RP_Settle");
+    }
 }
 
 // one piece of a walk on the ground, as PM_StepSlideMove: slide a unit above
@@ -560,11 +618,23 @@ static float CG_RP_Slide(rpEnt_t *e, const vec3_t from, const vec3_t move, int n
 // most a step below. 1: on the floor; 0: the floor dropped away there, the
 // height is kept; -1: stuck, or the floor there too steep to walk on (a
 // player is stopped at its foot), pos unchanged
+//
+// Added, with cg_remotePredictionPlace. -1 ended the walk: all
+// of the move past the piece before was dropped, and which piece met such a
+// spot changed with the move's length, so the player was drawn at a half or a
+// third of the move in one millisecond and at all of it in the next. Now, as
+// PM_StepSlideMove: the step up counts only if it lands on ground that can be
+// walked on, else the slide without it stands (a steep bank stops the player
+// at its foot, where that slide ends); and a piece that ends on steep ground
+// (the foot of a leaning brush the lifted slide overhangs, a steep way down)
+// is kept, at the height it had or the lower one found, and the walk goes on.
+// -1 only when the piece starts stuck.
 static int CG_RP_WalkPiece(rpEnt_t *e, vec3_t pos, const vec3_t move, int number)
 {
     trace_t tr;
     vec3_t  start, end, a, b;
     float   fa;
+    int     settled = 0;
 
     VectorCopy(pos, start);
     start[2] += 1;
@@ -575,12 +645,40 @@ static int CG_RP_WalkPiece(rpEnt_t *e, vec3_t pos, const vec3_t move, int number
     if (fa < 0.999f) {
         start[2] += RP_STEPSIZE;
         if (CG_RP_Slide(e, start, move, number, b) > fa) {
-            VectorCopy(b, a);
+            if (s_place) {
+                CG_RP_Settle(e, b, pos[2], number, &tr);
+                if (!tr.startsolid && !tr.allsolid && (tr.fraction == 1.0f || tr.plane.normal[2] >= RP_WALK_NORMAL)) {
+                    VectorCopy(b, a);
+                    settled = 1;
+                }
+            } else {
+                VectorCopy(b, a);
+            }
         }
     }
-    VectorCopy(a, end);
-    end[2] = pos[2] - RP_STEPSIZE - 2;
-    CG_Trace(&tr, a, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qfalse, qfalse, "CG_RP_WalkPiece");
+    if (s_place) {
+        if (!settled) {
+            CG_RP_Settle(e, a, pos[2], number, &tr);
+        }
+    } else {
+        VectorCopy(a, end);
+        end[2] = pos[2] - RP_STEPSIZE - 2;
+        CG_Trace(&tr, a, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qfalse, qfalse, "CG_RP_WalkPiece");
+    }
+    if (s_place) {
+        pos[0] = a[0];
+        pos[1] = a[1];
+        if (tr.startsolid || tr.allsolid) {
+            return 1; // the slide got here: the height is kept
+        }
+        if (tr.fraction == 1.0f) {
+            return 0;
+        }
+        if (tr.plane.normal[2] >= RP_WALK_NORMAL || tr.endpos[2] < pos[2]) {
+            pos[2] = tr.endpos[2];
+        }
+        return 1;
+    }
     if (tr.startsolid || tr.allsolid || (tr.fraction < 1.0f && tr.plane.normal[2] < RP_WALK_NORMAL)) {
         return -1;
     }
@@ -606,6 +704,23 @@ static void CG_RP_Place(rpEnt_t *e, const rpRecord_t *r, const float d[2], float
     VectorCopy(r->obs.origin, start);
     start[2] += 1;
     VectorSet(move, d[0], d[1], 0);
+    if (s_place && r->air) {
+        // Added (cg_remotePredictionPlace): in the air, first straight to where
+        // the coast ends. Sideways at the starting height and then down, as
+        // below, a falling player's head met an overhang they pass under
+        const float g  = cg.snap->ps.gravity > 0 ? (float)cg.snap->ps.gravity : 800.0f;
+        const float t  = (r->jumpIn ? Q_max(0.0f, horizon - (float)r->jumpIn) : horizon) * 0.001f;
+        const float vz = r->obs.velocity[2] + (r->jumpIn ? sqrtf(2.0f * g * RP_JUMP_HEIGHT) : 0.0f);
+
+        VectorAdd(start, move, end);
+        end[2] = r->obs.origin[2] + vz * t - 0.5f * g * t * t;
+        CG_Trace(&tr, start, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qtrue, qfalse, "CG_RP_Place");
+        if (!tr.startsolid && !tr.allsolid && tr.fraction == 1.0f) {
+            VectorCopy(end, out);
+            *floorAhead = out[2];
+            return;
+        }
+    }
     f = CG_RP_Slide(e, start, move, number, out);
     if (f < 0) {
         // the box already touches something here: don't second-guess the prediction
@@ -635,7 +750,7 @@ static void CG_RP_Place(rpEnt_t *e, const rpRecord_t *r, const float d[2], float
         VectorCopy(out, start);
         VectorCopy(out, end);
         end[2] = r->obs.origin[2] + vz * t - 0.5f * g * t * t;
-        CG_Trace(&tr, start, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qfalse, qfalse, "CG_RP_Place");
+        CG_Trace(&tr, start, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, s_place ? qtrue : qfalse, qfalse, "CG_RP_Place");
         if (tr.startsolid || tr.allsolid) {
             // Changed: the box can't be traced from here. On sloping terrain
             // it counts as in the ground for the first frames of a jump, and
@@ -663,7 +778,7 @@ static void CG_RP_Place(rpEnt_t *e, const rpRecord_t *r, const float d[2], float
         // not blocked: level ground the quick way, the floor right at the server height
         VectorCopy(out, end);
         end[2] = r->obs.origin[2] - RP_STEPSIZE - 2;
-        CG_Trace(&tr, out, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qfalse, qfalse, "CG_RP_Place");
+        CG_Trace(&tr, out, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, s_place ? qtrue : qfalse, qfalse, "CG_RP_Place");
         if (!tr.startsolid && !tr.allsolid && tr.fraction < 1.0f && fabsf(tr.endpos[2] - r->obs.origin[2]) < 0.25f) {
             out[2] = tr.endpos[2];
             goto ahead;
@@ -673,6 +788,7 @@ static void CG_RP_Place(rpEnt_t *e, const rpRecord_t *r, const float d[2], float
         const float dist   = sqrtf(d[0] * d[0] + d[1] * d[1]);
         int         n      = (int)ceilf(dist / RP_FLOORSTEP);
         int         onFloor = 1, res = 1;
+        float       left    = dist;
         vec3_t      pos, piece;
 
         if (n < 1) {
@@ -683,6 +799,17 @@ static void CG_RP_Place(rpEnt_t *e, const rpRecord_t *r, const float d[2], float
         VectorCopy(r->obs.origin, pos);
         VectorSet(piece, d[0] / n, d[1] / n, 0);
         for (int i = 0; i < n; i++) {
+            if (s_place) {
+                // Added (cg_remotePredictionPlace): pieces of RP_FLOORSTEP and the
+                // rest last, not n equal ones. A longer move then adds to the last
+                // piece and leaves the ones before as they were; with equal pieces
+                // every one of them changed, and near a wall the place jumped each
+                // time the move passed a multiple of RP_FLOORSTEP
+                const float len = (i == n - 1 || left < RP_FLOORSTEP) ? left : (float)RP_FLOORSTEP;
+
+                VectorSet(piece, dist > 0 ? d[0] / dist * len : 0, dist > 0 ? d[1] / dist * len : 0, 0);
+                left -= len;
+            }
             if (onFloor) {
                 res = CG_RP_WalkPiece(e, pos, piece, number);
             } else {
@@ -707,7 +834,7 @@ static void CG_RP_Place(rpEnt_t *e, const rpRecord_t *r, const float d[2], float
             // stuck from the start: as before, the slide's spot and the floor under it
             VectorCopy(out, end);
             end[2] = r->obs.origin[2] - RP_STEPSIZE - 2;
-            CG_Trace(&tr, out, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, qfalse, qfalse, "CG_RP_Place");
+            CG_Trace(&tr, out, e->mins, e->maxs, end, number, MASK_PLAYERSOLID, s_place ? qtrue : qfalse, qfalse, "CG_RP_Place");
             out[2]      = (tr.startsolid || tr.allsolid || tr.fraction == 1.0f) ? r->obs.origin[2] : tr.endpos[2];
             *floorAhead = out[2];
             return;
@@ -1181,6 +1308,7 @@ void CG_RP_BeginFrame(void)
     s_lastSnapNum = latest;
 
     CG_RP_ClickFrame();
+    s_place       = cg_remotePredictionPlace->integer != 0;
     s_frameActive = CG_RP_Active();
     s_frameLead   = s_frameActive ? CG_RP_Lead() : -1;
 }
