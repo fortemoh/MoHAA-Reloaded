@@ -155,7 +155,7 @@ cmake --build build
 cmake --install build
 ```
 
-The install signs `install/lib/mohreloaded/mohreloaded.app` ad hoc (the game libraries are inside it); don't change files inside the app afterwards. If CMake doesn't find Homebrew's Bison, add `-DBISON_EXECUTABLE="$(brew --prefix bison)/bin/bison"`; if the build says "Metal shader compiler not found", add `-DMETAL_TOOLCHAIN_BIN="$(dirname "$(xcrun -f metallib)")"`. CI builds exactly this on every push (`.github/workflows/macos-metal.yml`). The version is set in `cmake/identity.cmake` (1.0.0, shared with the `vulkan` branch); a build says `1.0.0-unstable+0.<commit>`. The scripts in `port/` are the developer's benchmark, screenshot and latency tools for one machine.
+The install signs `install/lib/mohreloaded/mohreloaded.app` ad hoc (the game libraries are inside it); don't change files inside the app afterwards. If CMake doesn't find Homebrew's Bison, add `-DBISON_EXECUTABLE="$(brew --prefix bison)/bin/bison"`; if the build says "Metal shader compiler not found", add `-DMETAL_TOOLCHAIN_BIN="$(dirname "$(xcrun -f metallib)")"`. CI builds exactly this on every push (`.github/workflows/macos-metal.yml`). The version is set in `cmake/identity.cmake` (1.0.0, shared with the `vulkan` branch); a build says `1.0.0+0.<commit>`. The scripts in `port/` are the developer's benchmark, screenshot and latency tools for one machine.
 
 ## Looks and limits
 
