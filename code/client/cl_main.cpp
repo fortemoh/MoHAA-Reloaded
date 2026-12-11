@@ -674,6 +674,7 @@ void CL_PlayDemo_f( void ) {
 	Cvar_Set( "sv_killserver", "2" );
 
 	CL_Disconnect();
+	CL_FlushMemory();	// as CL_Connect
 
 	// open the demo file
 	arg = Cmd_Argv(1);
@@ -1256,11 +1257,10 @@ void CL_Connect( const char *server, netadrtype_t family ) {
 	SV_Frame( 0 );
 
 	CL_Disconnect();
+	// the game's shaders too: the next map would take those that have its own
+	// name and lightmap number, with this map's light
+	CL_FlushMemory();
 	UI_CloseConsole();
-
-	/* MrE: 2000-09-13: now called in CL_DownloadsComplete
-	CL_FlushMemory( );
-	*/
 
 	Q_strncpyz( clc.servername, server, sizeof( clc.servername ) );
 
