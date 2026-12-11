@@ -492,7 +492,7 @@ as the connect begins (RL_LoadMap), its name the title; else (a direct
 connect, the launcher's, a typed address) the title is the server's name
 or address, the card empty over the main menu's backdrop dimmed, until
 the map loads. Nothing more is asked of the server. What goes on under
-the bar, CANCEL in the card; a refusal or a drop in the card: what
+the bar (Esc gives it up); a refusal or a drop in the card: what
 happened in plain words, RETRY and BACK, the password typed there when
 the server wants one. Whatever ends a connect, the main menu shows
 Multiplayer next. Black for the game's own server (a mission's, Host's),
@@ -4229,10 +4229,9 @@ else the server's (its address while not named); the word at its right
 what goes on (CONNECTING, PASSWORD in the accent; CAN'T JOIN, DISCONNECTED
 red); the card the map's photo or empty; the bar a dash sweeping while it
 connects. Under the bar what goes on, the server (or its address) at the
-right. In the card, at its foot, 24 in: CANCEL; or what happened over a
+right. Ended, in the card, at its foot, 24 in: what happened over a
 word more (on a dark band: the map's photo may be under it) and the
-password's field, BACK on the left and RETRY or JOIN on the right, on
-CANCEL's row
+password's field, BACK on the left and RETRY or JOIN on the right
 ================
 */
 
@@ -4349,13 +4348,12 @@ void UIReloadedMenu::DrawConnect(const rlView_t& v)
     }
 
     if (!ended) {
-        // what goes on (the server's word, else the step); CANCEL
+        // what goes on (the server's word, else the step)
         const int   at   = clc.state >= CA_CONNECTED ? 2 : clc.state == CA_CHALLENGING ? 1 : 0;
         std::string said = RL_OneLine(clc.serverMessage);
 
         RL_Text(v, l.x, l.line, RL_Ellipsize(v, said.empty() ? steps[at] : said.c_str(), 20, false, l.w - rw).c_str(), 20,
                 said.empty() ? RL_FG_MUTED : RL_FG, false, RL_LEFT, 0, RL_TOP);
-        RL_Button(this, v, l.x + pad, by, 150, 48, "CANCEL", false, ID_CANCEL, false, RL_SL_RIGHT);
         return;
     }
     {
@@ -4437,7 +4435,7 @@ void UIReloadedMenu::ChooseMain(int id)
     }
     if (m_screen == SCR_CONNECT) {
         if (id == ID_CANCEL) {
-            // CANCEL, BACK: out of the game, the main menu's Multiplayer
+            // BACK: out of the game, the main menu's Multiplayer
             Cbuf_AddText("popmenu 0\ndisconnect\npushmenu main\n");
         } else if (id == ID_CONFIRM && rl_cn.end != CE_NONE) {
             // RETRY, JOIN (the password typed sent with it)
