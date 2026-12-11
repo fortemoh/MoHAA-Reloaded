@@ -183,8 +183,16 @@ void R_AddTerrainMarkSurfaces(void) {
     {
         terMark = &tr.refdef.terMarks[j];
 
-        shader = R_GetShaderByHandle(terMark->surfaceType);
-        terMark->surfaceType = SF_MARK_FRAG;
+        if (terMark->iIndex > 0) {
+            // its heights now, not in RB_SurfaceMarkFragment: with r_smp the
+            // next frame's tessellation changes the terrain meanwhile
+            if (!R_TerrainHeightForPoly(&tr.world->terraPatches[terMark->iIndex - 1], terMark->verts, terMark->numVerts)) {
+                continue;
+            }
+            terMark->iIndex = 0; // the verts are final
+        }
+
+        shader = R_GetShaderByHandle(terMark->hShader);
         R_AddDrawSurf(&terMark->surfaceType, shader, 0);
     }
 }
@@ -207,7 +215,8 @@ void RE_AddTerrainMarkToScene(int iTerrainIndex, qhandle_t hShader, int numVerts
     }
 
     terMark = &backEndData->terMarks[r_numtermarks];
-    terMark->surfaceType = hShader;
+    terMark->surfaceType = SF_MARK_FRAG;
+    terMark->hShader = hShader;
     terMark->iIndex = iTerrainIndex;
     terMark->numVerts = numVerts;
     terMark->verts = &backEndData->polyVerts[r_numpolyverts];
