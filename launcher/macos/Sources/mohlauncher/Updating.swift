@@ -188,8 +188,8 @@ extension LauncherModel {
         if FileManager.default.fileExists(atPath: saved.path) {
             return { url in
                 let path = url.path
-                let name = path.hasSuffix("/releases/tags/\(UpdateNames.tag)") ? "release"
-                    : path.hasSuffix("/git/ref/tags/\(UpdateNames.tag)") ? "ref"
+                let name = path.hasSuffix("/releases/latest") ? "release"
+                    : path.contains("/git/ref/tags/") ? "ref"
                     : path.contains("/git/tags/") ? "tag" : "compare"
                 return (200, try Data(contentsOf: saved.appendingPathComponent("\(name).json")))
             }

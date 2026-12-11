@@ -8,7 +8,8 @@ private let hashA = String(repeating: "ab", count: 32)
 
 private func releaseJSON(digest: String? = "sha256:\(hashA)", row: String? = hashA, state: String = "uploaded",
                          name: String = assetName, size: Int = 4_000_000,
-                         url: String = "https://github.com/fortemoh/MoHAA-Reloaded/releases/download/v1.0.0/\(assetName)") -> Data {
+                         url: String = "https://github.com/fortemoh/MoHAA-Reloaded/releases/download/v1.0.0/\(assetName)",
+                         tag: String? = "v1.0.0") -> Data {
     var asset: [String: Any] = ["name": name, "size": size, "state": state, "browser_download_url": url]
     if let digest { asset["digest"] = digest }
     let other: [String: Any] = ["name": "mohreloaded-1.0.0-windows.zip", "size": 9, "digest": "sha256:00",
@@ -19,14 +20,17 @@ private func releaseJSON(digest: String? = "sha256:\(hashA)", row: String? = has
     var body = "| File | SHA-256 |\n|---|---|\n| `mohreloaded-1.0.0-windows.zip` | `\(String(repeating: "0", count: 64))` |\n"
     if let row { body += "| `\(name)` | `\(row)` |\n" }
     body += "| `mohreloaded-server-1.0.0-mac.zip` | `\(hashA)` |\n"
-    return try! JSONSerialization.data(withJSONObject: ["body": body, "assets": [other, server, asset]])
+    var release: [String: Any] = ["body": body, "assets": [other, server, asset]]
+    if let tag { release["tag_name"] = tag }
+    return try! JSONSerialization.data(withJSONObject: release)
 }
 
 private func json(_ object: Any) -> Data { try! JSONSerialization.data(withJSONObject: object) }
 
 /// GitHub as the tests want it: by the path's end. A missing path is a 404.
 private func fakeGitHub(release: Data = releaseJSON(), compare: String = "ahead", tagObject: String = "tag",
-                        tagCommit: String = commitA, failing: String? = nil, status: Int = 200) -> UpdateFetch {
+                        tagCommit: String = commitA, tag: String = "v1.0.0", failing: String? = nil,
+                        status: Int = 200) -> UpdateFetch {
     let tagSha = "01ea1cc15be8513b0eb29c1f3be44f5a43efa90e"
     return { url in
         let path = url.path
@@ -34,8 +38,8 @@ private func fakeGitHub(release: Data = releaseJSON(), compare: String = "ahead"
             if status == 200 { throw URLError(.notConnectedToInternet) }
             return (status, Data("{\"message\":\"API rate limit exceeded\"}".utf8))
         }
-        if path.hasSuffix("/releases/tags/v1.0.0") { return (200, release) }
-        if path.hasSuffix("/git/ref/tags/v1.0.0") {
+        if path.hasSuffix("/releases/latest") { return (200, release) }
+        if path.hasSuffix("/git/ref/tags/\(tag)") {
             let object: [String: Any] = ["sha": tagObject == "tag" ? tagSha : tagCommit, "type": tagObject]
             return (200, json(["object": object]))
         }
@@ -108,6 +112,26 @@ final class UpdateCheckTests: XCTestCase {
         for status in ["behind", "diverged", "identical", "", "AHEAD"] {
             let none = await checkForUpdate(installed: older, fetch: fakeGitHub(compare: status))
             XCTAssertNil(none, status)
+        }
+    }
+
+    /// A new version's release is found by a launcher of the one before
+    func testFollowsTheLatestRelease() async {
+        let name = "mohreloaded-1.0.1-mac.zip"
+        let url = "https://github.com/fortemoh/MoHAA-Reloaded/releases/download/v1.0.1/\(name)"
+        let next = releaseJSON(name: name, url: url, tag: "v1.0.1")
+        let offer = await checkForUpdate(installed: "cdce4088", fetch: fakeGitHub(release: next, tag: "v1.0.1"))
+        XCTAssertEqual(offer?.asset, name)
+        XCTAssertEqual(offer?.url.absoluteString, url)
+        XCTAssertEqual(offer?.commit, commitA)
+        // published before CI has added the Mac's zip: nothing yet
+        let without = json(["tag_name": "v1.0.1", "body": "", "assets": [[String: Any]]()])
+        let early = await checkRelease(installed: "cdce4088", fetch: fakeGitHub(release: without, tag: "v1.0.1"))
+        XCTAssertEqual(early, .noAnswer)
+        // a tag that isn't a version's never goes into a path
+        for tag in [nil, "", "v1.0", "1.0.1", "v1.0.1-rc1", "v1.0.1/../x", "v1..1", "nightly"] as [String?] {
+            let none = await checkRelease(installed: "cdce4088", fetch: fakeGitHub(release: releaseJSON(tag: tag), tag: tag ?? ""))
+            XCTAssertEqual(none, .noAnswer, tag ?? "no tag")
         }
     }
 

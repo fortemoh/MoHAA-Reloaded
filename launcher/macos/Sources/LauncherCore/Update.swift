@@ -1,6 +1,6 @@
 // Updates, as launcher/desktop/src/update.rs has them on `vulkan`: whether the release has a newer build than the
-// game beside the launcher, and that build's files in place of the old ones. CI replaces the Mac download in v1.0.0
-// with each code push to `metal`, in this order: the zip, the tag, the notes' SHA-256 (macos-metal.yml, release-v1).
+// game beside the launcher, and that build's files in place of the old ones. CI replaces the Mac download in the
+// latest release (v1.0.0) with each code push to `metal`, in this order: the zip, the tag, the notes' SHA-256 (macos-metal.yml, release-v1).
 // So a build is told by its commit, and a zip whose digest and notes' row differ is CI at work: try later.
 //
 // Nothing moves until the download is checked, and what moves is journaled: at any point a start of the launcher can
@@ -13,7 +13,6 @@ import Foundation
 
 public enum UpdateNames {
     public static let repository = "fortemoh/MoHAA-Reloaded"
-    public static let tag = "v1.0.0"
     public static let assetPrefix = "mohreloaded-"
     public static let assetSuffix = "-mac.zip"
     /// Where an update downloads and unpacks, in the game folder: the same volume, so files move by being renamed
@@ -28,17 +27,25 @@ public enum UpdateNames {
     /// The git tree of launcher/ a launcher was built from (bundle.sh): the same on both sides means nothing changed.
     /// CI's builds differ byte for byte even from the same source, so the bytes can't tell.
     public static let sourceKey = "MOHLauncherSource"
-    public static let releasePage = URL(string: "https://github.com/\(repository)/releases/tag/\(tag)")!
+    /// The latest release, whatever its version: a new one (v1.0.1) is found without a new launcher
+    public static let releasePage = URL(string: "https://github.com/\(repository)/releases/latest")!
     static let quarantine = "com.apple.quarantine"
+
+    /// A release's tag: "v" and a version ("v1.0.0"). It goes into the next question's path, so nothing else does
+    static func isReleaseTag(_ name: String) -> Bool { name.hasPrefix("v") && isVersion(name.dropFirst()) }
+
+    /// "1.0.0"
+    private static func isVersion(_ version: Substring) -> Bool {
+        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 3 && parts.allSatisfy { part in !part.isEmpty && part.allSatisfy { $0.isASCII && $0.isNumber } }
+    }
 
     /// The game's zip: assetPrefix, a version ("1.0.0") and assetSuffix. Not the dedicated server's
     /// (mohreloaded-server-1.0.0-mac.zip), which starts and ends the same.
     public static func isGameDownload(_ name: String) -> Bool {
         guard name.hasPrefix(assetPrefix), name.hasSuffix(assetSuffix),
               name.count > assetPrefix.count + assetSuffix.count else { return false }
-        let version = name.dropFirst(assetPrefix.count).dropLast(assetSuffix.count)
-        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
-        return parts.count == 3 && parts.allSatisfy { part in !part.isEmpty && part.allSatisfy { $0.isASCII && $0.isNumber } }
+        return isVersion(name.dropFirst(assetPrefix.count).dropLast(assetSuffix.count))
     }
     /// Never overwritten by a download's files: the player's data
     static let reserved: Set<String> = ["main", "mainta", "maintt", "mohlauncher.json", workFolder]
@@ -191,6 +198,7 @@ private struct ReleaseJSON: Decodable {
         var state: String?
         var browser_download_url: String
     }
+    var tag_name: String?
     var body: String?
     var assets: [Asset]?
 }
@@ -209,6 +217,11 @@ private struct CompareJSON: Decodable {
 
 private func isFullCommit(_ s: String) -> Bool {
     s.count == 40 && s.allSatisfy { $0.isHexDigit && !$0.isUppercase }
+}
+
+/// The tag of a release's JSON
+func releaseTag(_ json: Data) -> String? {
+    (try? JSONDecoder().decode(ReleaseJSON.self, from: json))?.tag_name.flatMap { UpdateNames.isReleaseTag($0) ? $0 : nil }
 }
 
 /// The Mac download of a release's JSON, if it's complete: one asset, fully uploaded, from GitHub, with a digest that
@@ -255,9 +268,9 @@ public func checkRelease(installed: String?, fetch: UpdateFetch) async -> Update
         guard let url = URL(string: api + path), let (status, data) = try? await fetch(url), status == 200 else { return nil }
         return data
     }
-    guard let releaseData = await get("/releases/tags/\(UpdateNames.tag)"),
+    guard let releaseData = await get("/releases/latest"), let tag = releaseTag(releaseData),
           let asset = releaseAsset(releaseData),
-          let refData = await get("/git/ref/tags/\(UpdateNames.tag)"),
+          let refData = await get("/git/ref/tags/\(tag)"),
           var ref = try? JSONDecoder().decode(RefJSON.self, from: refData) else { return .noAnswer }
     // annotated, as CI makes it: the tag object names the commit
     if ref.object.type == "tag" {
