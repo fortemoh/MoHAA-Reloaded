@@ -1263,7 +1263,7 @@ static void CG_RP_ClickFrame(void)
         &s_clickLead,
         cg.time,
         cgi.GetRenderTimeFraction(),
-        cl_movefps->integer > 0 ? (1000 + rate - 1) / rate : 0,
+        cl_movefps->integer > 0 ? 1000 / rate : 0,
         cl_movesubgrid->integer > 0
     );
     s_clickLead.lastCmd = cur;
