@@ -8335,9 +8335,8 @@ selects the sample count (see Implementation notes).
   `R_FaceViewPlanes`; the sky's faces outside the view were tried on
   2026-10-23 and left in, see Performance, Busy moments). Brush models
   keep GL1's culling. `RE_LoadWorldMap` resets the view cluster (`tr.viewCluster`), as `RE_BeginRegistration`
-  does: the client loads a world without a registration when it connects
-  to another server from a game, and `R_MarkLeaves`, finding the old map's
-  last cluster again at the new map's first view, listed no leaf.
+  does: `R_MarkLeaves`, finding the old map's last cluster again at the new
+  map's first view, would list no leaf.
 - **Dynamic lights** (`r_fastdlights 0`, the default; `tr_light.c`,
   `vk_add_dlights`, `vk_set_lightmap_dlights`). GL1 relit the lightmap of
   every surface a light reached, texel by texel (`R_RealDlightFace`,
