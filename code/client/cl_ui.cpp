@@ -1389,6 +1389,12 @@ void UI_MenuEscape(const char *name)
         return;
     }
 
+    // Added: the connect screen while it connects: given up (popped, it came back with the next frame)
+    if (clc.state != CA_DISCONNECTED && menuManager.CurrentMenu() == menuManager.FindMenu("connecting")) {
+        Cbuf_AddText("popmenu 0\ndisconnect\npushmenu main\n");
+        return;
+    }
+
     if (menuManager.CurrentMenu()) {
         menuManager.PopMenu(qtrue);
     } else if (!Q_stricmp(name, "main") && clc.state > CA_PRIMED) {
