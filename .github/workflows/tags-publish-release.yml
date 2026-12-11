@@ -1,6 +1,6 @@
 ##########################
 # A version's release, from its tag: pushing v1.0.1 on a commit of vulkan whose cmake/identity.cmake says 1.0.1
-# builds Linux and Windows as a release (-DPRODUCT_RELEASE_TAG: the version without "unstable", 1.0.1+61.c2f07c2;
+# builds Linux and Windows as a release (-DPRODUCT_RELEASE_TAG: the version 1.0.1+61.c2f07c2;
 # the build stops if the tag isn't the code's version), packs the downloads (misc/release/package.sh: the game's
 # mohreloaded-1.0.1-linux.tar.gz and mohreloaded-1.0.1-windows.zip, the dedicated server's
 # mohreloaded-server-1.0.1-linux.tar.gz and mohreloaded-server-1.0.1-windows.zip) and makes a draft release with them:
