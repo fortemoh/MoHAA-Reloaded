@@ -165,8 +165,7 @@ void R_AddTerrainMarkSurfaces(void) {
     {
         terMark = &tr.refdef.terMarks[j];
 
-        shader = R_GetShaderByHandle(terMark->surfaceType);
-        terMark->surfaceType = SF_MARK_FRAG;
+        shader = R_GetShaderByHandle(terMark->hShader);
         R_AddDrawSurf(&terMark->surfaceType, shader, 0);
     }
 }
@@ -189,7 +188,8 @@ void RE_AddTerrainMarkToScene(int iTerrainIndex, qhandle_t hShader, int numVerts
     }
 
     terMark = &backEndData->terMarks[r_numtermarks];
-    terMark->surfaceType = hShader;
+    terMark->surfaceType = SF_MARK_FRAG;
+    terMark->hShader = hShader;
     terMark->iIndex = iTerrainIndex;
     terMark->numVerts = numVerts;
     terMark->verts = &backEndData->polyVerts[r_numpolyverts];

@@ -787,6 +787,7 @@ typedef struct srfMarkFragment_s {
 	int iIndex;
 	int numVerts;
 	polyVert_t* verts;
+	qhandle_t hShader;	// of a terrain mark (RE_AddTerrainMarkToScene)
 } srfMarkFragment_t;
 
 typedef struct srfDisplayList_s {
