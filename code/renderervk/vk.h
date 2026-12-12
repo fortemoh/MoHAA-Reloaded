@@ -106,6 +106,7 @@ typedef enum {
 	TEXFMT_RGB8,		// alpha is ignored and samples as 1
 	TEXFMT_RGBA4,		// 16-bit storage requested by r_texturebits; RGBA8 is acceptable
 	TEXFMT_RGB5,		// 16-bit storage requested by r_texturebits; RGB8 is acceptable
+	TEXFMT_A8,			// black with 8-bit alpha
 	TEXFMT_BC1_RGB,		// DXT1, pre-compressed data
 	TEXFMT_BC1_RGBA,	// DXT1 with 1-bit alpha, pre-compressed data
 	TEXFMT_BC2,			// DXT3, pre-compressed data
@@ -136,10 +137,10 @@ typedef enum {
 // for mipmapped textures, anisotropy from r_ext_texture_filter_anisotropic
 // and r_ext_max_anisotropy.
 void		vk_create_texture( image_t *image, int width, int height, int mipLevels, texFormat_t format );
-// upload RGBA8 pixels (rows tightly packed, top row first) to a region of
+// upload RGBA8 or A8 pixels (rows tightly packed, top row first) to a region of
 // one mip level. Uploads may happen in the middle of a frame: draws recorded
 // before the upload see the old contents, draws after it the new ones.
-void		vk_upload_texture( image_t *image, int mipLevel, int x, int y, int width, int height, const byte *rgba );
+void		vk_upload_texture( image_t *image, int mipLevel, int x, int y, int width, int height, const byte *pixels );
 // make a texture (one RGBA level) again at another size, its texels kept at 0,0 (waits for the GPU when a draw not yet submitted reads it)
 void		vk_resize_texture( image_t *image, int width, int height );
 // upload one complete mip level of a BC-compressed texture

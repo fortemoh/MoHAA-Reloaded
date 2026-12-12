@@ -411,6 +411,9 @@ static qhandle_t FL_RegisterImage2D( const char *name, byte *rgba, int width, in
 static qhandle_t FL_RegisterTexture2D( const char *name, byte *rgba, int width, int height ) {
 	FL_LOAD( qhandle_t, fl.real.RegisterTexture2D( name, rgba, width, height ) )
 }
+static qhandle_t FL_RegisterMask2D( const char *name, const byte *alpha, int width, int height ) {
+	FL_LOAD( qhandle_t, fl.real.RegisterMask2D( name, alpha, width, height ) )
+}
 static qhandle_t FL_RegisterRadar2D( const char *name, const radar2D_t *radar, float z ) {
 	FL_LOAD( qhandle_t, fl.real.RegisterRadar2D( name, radar, z ) )
 }
@@ -756,6 +759,7 @@ refexport_t *VK_FrameLogExports( refexport_t *real ) {
 	e->LoadFont = FL_LoadFont;
 	e->RegisterImage2D = FL_RegisterImage2D;
 	e->RegisterTexture2D = FL_RegisterTexture2D;
+	e->RegisterMask2D = FL_RegisterMask2D;
 	e->RegisterRadar2D = FL_RegisterRadar2D;
 	e->Radar2DHeight = FL_Radar2DHeight;
 

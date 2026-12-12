@@ -176,6 +176,9 @@ void R_ImageList_f( void ) {
 		ri.Printf (PRINT_ALL,  "%4i: %4i %4i  %s   %d   ",
 			i, image->uploadWidth, image->uploadHeight, yesno[image->numMipmaps], image->TMU );
 		switch ( image->internalFormat ) {
+		case TEXFMT_A8:
+			ri.Printf( PRINT_ALL, "A8   " );
+			break;
 		case TEXFMT_RGBA8:
 			ri.Printf( PRINT_ALL, "RGBA8" );
 			break;
@@ -3529,7 +3532,7 @@ as a file's would be. After the queued draws, which read the texels they
 were made with
 ===============
 */
-static image_t *R_Image2D(const char *name, int width, int height, qboolean own)
+static image_t *R_Image2D(const char *name, int width, int height, qboolean own, texFormat_t format)
 {
 	char	fileName[MAX_QPATH];
 	image_t	*image;
@@ -3571,13 +3574,14 @@ static image_t *R_Image2D(const char *name, int width, int height, qboolean own)
 		image->atlasRects = NULL;
 		image->numAtlasRects = 0;
 	}
-	if (width != image->uploadWidth || height != image->uploadHeight || image->internalFormat != TEXFMT_RGBA8) {
+	if (width != image->uploadWidth || height != image->uploadHeight || image->internalFormat != format) {
 		image->width = image->uploadWidth = width;
 		image->height = image->uploadHeight = height;
 		image->numMipmaps = 0;
-		image->internalFormat = TEXFMT_RGBA8;
+		image->internalFormat = format;
+		image->bytesUsed = width * height * (format == TEXFMT_A8 ? 1 : 4);
 		image->flags |= IMGFLAG_COLORTARGET;
-		vk_create_texture(image, width, height, 1, TEXFMT_RGBA8);
+		vk_create_texture(image, width, height, 1, format);
 	}
 	return image;
 }
@@ -3586,13 +3590,13 @@ static image_t *R_Image2D(const char *name, int width, int height, qboolean own)
 ===============
 R_RegisterImage2D
 
-An image made in memory (RGBA, the texels may be changed) under a name, for
+An image made in memory (RGBA or alpha only) under a name, for
 the UI's baked text faces, shapes and pictures (R_Image2D)
 ===============
 */
-static qhandle_t R_RegisterImage2D(const char *name, byte *rgba, int width, int height, qboolean own)
+static qhandle_t R_RegisterImage2D(const char *name, const byte *pixels, int width, int height, qboolean own, texFormat_t format)
 {
-	image_t	*image = R_Image2D(name, width, height, own);
+	image_t	*image = R_Image2D(name, width, height, own, format);
 
 	if (!image) {
 		return 0;
@@ -3600,16 +3604,16 @@ static qhandle_t R_RegisterImage2D(const char *name, byte *rgba, int width, int 
 	// (the radar's picture made by the UI again: these texels from now on)
 	vk_radar_forget(image);
 	if (image->atlas) {
-		R_AtlasFill(image, rgba);
+		R_AtlasFill(image, pixels);
 	} else {
-		vk_upload_texture(image, 0, 0, 0, width, height, rgba);
+		vk_upload_texture(image, 0, 0, 0, width, height, pixels);
 	}
 	return RE_RegisterShaderNoMip(name);
 }
 
 qhandle_t RE_RegisterImage2D(const char *name, byte *rgba, int width, int height)
 {
-	return R_RegisterImage2D(name, rgba, width, height, qfalse);
+	return R_RegisterImage2D(name, rgba, width, height, qfalse, TEXFMT_RGBA8);
 }
 
 /*
@@ -3617,13 +3621,18 @@ qhandle_t RE_RegisterImage2D(const char *name, byte *rgba, int width, int height
 RE_RegisterTexture2D
 
 RE_RegisterImage2D's image as a texture of its own, never in the atlas: a
-big picture drawn whole (the zoom overlays' masks), for which the atlas's
+big picture drawn whole, for which the atlas's
 page would double
 ===============
 */
 qhandle_t RE_RegisterTexture2D(const char *name, byte *rgba, int width, int height)
 {
-	return R_RegisterImage2D(name, rgba, width, height, qtrue);
+	return R_RegisterImage2D(name, rgba, width, height, qtrue, TEXFMT_RGBA8);
+}
+
+qhandle_t RE_RegisterMask2D(const char *name, const byte *alpha, int width, int height)
+{
+	return R_RegisterImage2D(name, alpha, width, height, qtrue, TEXFMT_A8);
 }
 
 /*
@@ -3649,7 +3658,7 @@ qhandle_t RE_RegisterRadar2D(const char *name, const radar2D_t *radar, float z)
 	width = radar->cw * radar->texels;
 	height = radar->ch * radar->texels;
 	if (radar->cw <= 0 || radar->ch <= 0 || radar->texels <= 0 || width > glConfig.maxTextureSize || height > glConfig.maxTextureSize
-		|| !( image = R_Image2D(name, width, height, qfalse) )) {
+		|| !( image = R_Image2D(name, width, height, qfalse, TEXFMT_RGBA8) )) {
 		radar->release(radar->memory);
 		return 0;
 	}

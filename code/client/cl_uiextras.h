@@ -29,7 +29,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // the zoom overlay drawn (the cgame's: 0 a scope, 1 the Kar98's, 2 the spy
 // camera's, 3 the binoculars'), faded by alpha
-void UI_DrawZoomOverlay(int type, float alpha);
+void UI_DrawZoomOverlay(int type, float alpha, const refdef_t *view);
 // a status icon (the cgame's: UI_ICON_*), PAUSED raised over a faded screen
 void UI_DrawStatusIcon(int icon, qboolean raised);
 // the lagometer (the cgame's cg_lagometer: 1 the graph, 2 compact)

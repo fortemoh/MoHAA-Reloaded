@@ -28,7 +28,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 extern "C" {
 #endif
 
-#define	REF_API_VERSION		23	// 15: DrawBoxes, 16: FrameToken, PresentGate, 17: RegisterImage2D, 18: 2D lists, 19: DrawPolygon2D, 20: RegisterTexture2D, 21: refdef_t viewmodel_fov_x/_y, 22: RegisterRadar2D, Radar2DHeight, 23: no SavePerformanceCounters, SetPerformanceCounters
+#define	REF_API_VERSION		24	// 15: DrawBoxes, 16: FrameToken, PresentGate, 17: RegisterImage2D, 18: 2D lists, 19: DrawPolygon2D, 20: RegisterTexture2D, 21: refdef_t viewmodel_fov_x/_y, 22: RegisterRadar2D, Radar2DHeight, 23: no SavePerformanceCounters, SetPerformanceCounters, 24: RegisterMask2D
 
 typedef struct dtiki_s dtiki_t;
 typedef struct skelAnimFrame_s skelAnimFrame_t;
@@ -237,9 +237,12 @@ typedef struct {
     void (*DrawPolygon2D)(const float (*points)[4], int count, qhandle_t shader);
 
     // RegisterImage2D's image as a texture of its own, never in the 2D atlas:
-    // a big picture drawn whole (the zoom overlays' masks), which would make
+    // a big picture drawn whole, which would make
     // the atlas's page grow
     qhandle_t (*RegisterTexture2D)(const char *name, byte *rgba, int width, int height);
+
+    // A standalone black texture with one byte of alpha per pixel.
+    qhandle_t (*RegisterMask2D)(const char *name, const byte *alpha, int width, int height);
 
     // Added for the Competitive HUD's radar; both may be NULL (the UI then
     // makes its picture itself, RegisterImage2D). The picture made by the

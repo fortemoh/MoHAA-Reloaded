@@ -476,7 +476,7 @@ functions exported to the main executable
         // Added: the zoom overlay drawn by the client (the Competitive HUD's):
         // type 0 a scope, 1 the Kar98's, 2 the spy camera's, 3 the binoculars';
         // faded by alpha
-        void (*UI_DrawZoomOverlay)(int type, float alpha);
+        void (*UI_DrawZoomOverlay)(int type, float alpha, const refdef_t *view);
 
         // Added: the quick messages' menu drawn by the client (the Competitive
         // HUD's): its title (NULL: the groups'), its count lines (the

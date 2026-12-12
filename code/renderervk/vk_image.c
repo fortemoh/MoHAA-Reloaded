@@ -155,6 +155,8 @@ static VkFormat VK_TextureFormat( texFormat_t format, qboolean *rgb, qboolean *c
 	case TEXFMT_BC3:
 		*compressed = qtrue;
 		return VK_FORMAT_BC3_UNORM_BLOCK;
+	case TEXFMT_A8:
+		return vk.viewSwizzle ? VK_FORMAT_R8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
 	case TEXFMT_RGBA8:
 	case TEXFMT_RGBA4:
 	default:
@@ -164,6 +166,8 @@ static VkFormat VK_TextureFormat( texFormat_t format, qboolean *rgb, qboolean *c
 
 static int VK_BlockSize( VkFormat format ) {
 	switch ( format ) {
+	case VK_FORMAT_R8_UNORM:
+		return 1;
 	case VK_FORMAT_BC1_RGB_UNORM_BLOCK:
 	case VK_FORMAT_BC1_RGBA_UNORM_BLOCK:
 		return 8;
@@ -576,7 +580,7 @@ static vkTexture_t *VK_CreateTextureStorage( int width, int height, int mipLevel
 	imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
 	imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
 	imageInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-	if ( colorTarget && !texture->compressed ) {
+	if ( colorTarget && !texture->compressed && texFormat != TEXFMT_A8 ) {
 		// IMGFLAG_COLORTARGET: never drawn to, but kept compressed (and copied from: vk_resize_texture)
 		imageInfo.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 	}
@@ -597,6 +601,10 @@ static vkTexture_t *VK_CreateTextureStorage( int width, int height, int mipLevel
 	// imageViewFormatSwizzle (portability subset) the fragment shader sets
 	// it (VK_PIPE_TEX*_RGB)
 	viewInfo.components.a = ( texture->rgb && vk.viewSwizzle ) ? VK_COMPONENT_SWIZZLE_ONE : VK_COMPONENT_SWIZZLE_IDENTITY;
+	if ( texture->format == VK_FORMAT_R8_UNORM ) {
+		viewInfo.components.r = VK_COMPONENT_SWIZZLE_ZERO;
+		viewInfo.components.a = VK_COMPONENT_SWIZZLE_R;
+	}
 	viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	viewInfo.subresourceRange.levelCount = texture->mipLevels;
 	viewInfo.subresourceRange.layerCount = 1;
@@ -1138,7 +1146,7 @@ void vk_create_texture( image_t *image, int width, int height, int mipLevels, te
 	VK_TextureArrayMark( slot );
 }
 
-void vk_upload_texture( image_t *image, int mipLevel, int x, int y, int width, int height, const byte *rgba ) {
+void vk_upload_texture( image_t *image, int mipLevel, int x, int y, int width, int height, const byte *pixels ) {
 	R_FrontEndSync();
 	vkTexture_t *texture;
 	VkBuffer buffer;
@@ -1171,9 +1179,17 @@ void vk_upload_texture( image_t *image, int mipLevel, int x, int y, int width, i
 		return;
 	}
 
-	size = (VkDeviceSize)width * height * 4;
+	size = (VkDeviceSize)width * height * VK_BlockSize( texture->format );
 	data = VK_StagingAlloc( size, 16, &buffer, &offset );
-	Com_Memcpy( data, rgba, size );
+	if ( image->internalFormat == TEXFMT_A8 && !vk.viewSwizzle ) {
+		// Portability subset: expand directly into the RGBA staging buffer.
+		Com_Memset( data, 0, size );
+		for ( int i = 0; i < width * height; i++ ) {
+			((byte *)data)[4 * i + 3] = pixels[i];
+		}
+	} else {
+		Com_Memcpy( data, pixels, size );
+	}
 
 	VK_RecordUpload( texture, mipLevel, x, y, width, height, buffer, offset );
 }
