@@ -269,7 +269,7 @@ void CG_DrawZoomOverlay()
     }
 
     // Changed: drawn by the client (the Competitive HUD's mask and lines)
-    cgi.UI_DrawZoomOverlay(zoomType, fAlpha);
+    cgi.UI_DrawZoomOverlay(zoomType, fAlpha, &cg.refdef);
 }
 
 void CG_HudDrawShader(int iInfo)

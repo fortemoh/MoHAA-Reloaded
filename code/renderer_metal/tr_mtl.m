@@ -3760,7 +3760,9 @@ static id<MTLTexture> MB_NewTexture( MTLPixelFormat format, int width, int heigh
 		desc.mipmapLevelCount = levels;
 		desc.usage = MTLTextureUsageShaderRead;
 		desc.storageMode = MTLStorageModeShared;
-		if ( rgbOnly ) {
+		if ( format == MTLPixelFormatR8Unorm ) {
+			desc.swizzle = MTLTextureSwizzleChannelsMake( MTLTextureSwizzleZero, MTLTextureSwizzleZero, MTLTextureSwizzleZero, MTLTextureSwizzleRed );
+		} else if ( rgbOnly ) {
 			desc.swizzle = MTLTextureSwizzleChannelsMake( MTLTextureSwizzleRed, MTLTextureSwizzleGreen, MTLTextureSwizzleBlue, MTLTextureSwizzleOne );
 		}
 		texture = [mb_device newTextureWithDescriptor:desc];
@@ -3862,7 +3864,7 @@ static NSUInteger MB_LevelBytesPerRow( MTLPixelFormat format, int width )
 	if ( MB_IsCompressed( format ) ) {
 		return (NSUInteger)( ( width + 3 ) / 4 ) * ( format == MTLPixelFormatBC1_RGBA ? 8 : 16 );
 	}
-	return (NSUInteger)width * 4;
+	return (NSUInteger)width * ( format == MTLPixelFormatR8Unorm ? 1 : 4 );
 }
 
 static NSUInteger MB_LevelBytes( MTLPixelFormat format, int width, int height )
@@ -3870,7 +3872,7 @@ static NSUInteger MB_LevelBytes( MTLPixelFormat format, int width, int height )
 	if ( MB_IsCompressed( format ) ) {
 		return MB_LevelBytesPerRow( format, width ) * ( ( height + 3 ) / 4 );
 	}
-	return (NSUInteger)width * height * 4;
+	return MB_LevelBytesPerRow( format, width ) * height;
 }
 
 /*
@@ -3923,6 +3925,8 @@ static MTLPixelFormat MB_PixelFormat( int internalformat, qboolean *rgbOnly )
 {
 	*rgbOnly = qfalse;
 	switch ( internalformat ) {
+	case MB_ALPHA8:
+		return MTLPixelFormatR8Unorm;
 	case 3:
 	case MB_RGB:
 	case MB_RGB5:
@@ -4339,8 +4343,11 @@ void mbTexImage2D( int target, int level, int internalformat, int width, int hei
 	if ( !t || !pixels || MB_IsCompressed( t->format ) ) {
 		return;
 	}
-	pixels = MB_UnpackRGBA( width, height, format, pixels );
-	MB_WriteTexture( t, level, 0, 0, width, height, pixels, (NSUInteger)width * 4, (NSUInteger)width * height * 4, t->levels == 1 );
+	if ( t->format != MTLPixelFormatR8Unorm ) {
+		pixels = MB_UnpackRGBA( width, height, format, pixels );
+	}
+	NSUInteger row = MB_LevelBytesPerRow( t->format, width );
+	MB_WriteTexture( t, level, 0, 0, width, height, pixels, row, row * height, t->levels == 1 );
 }
 
 void mbTexSubImage2D( int target, int level, int xoffset, int yoffset, int width, int height, int format, int type, const void *pixels )

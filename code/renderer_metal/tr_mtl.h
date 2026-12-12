@@ -126,6 +126,7 @@ extern "C" {
 #define MB_RGB5							0x8050
 #define MB_RGB8							0x8051
 #define MB_RGBA4						0x8056
+#define MB_ALPHA8						0x803C
 #define MB_RGBA8						0x8058
 #define MB_BGR							0x80E0
 #define MB_BGR_EXT						0x80E0

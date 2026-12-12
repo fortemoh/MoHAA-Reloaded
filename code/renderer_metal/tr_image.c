@@ -195,6 +195,9 @@ void R_ImageList_f( void ) {
 		case 4:
 			ri.Printf( PRINT_ALL, "RGBA " );
 			break;
+		case MB_ALPHA8:
+			ri.Printf( PRINT_ALL, "A8   " );
+			break;
 		case MB_RGBA8:
 			ri.Printf( PRINT_ALL, "RGBA8" );
 			break;
@@ -3324,7 +3327,7 @@ void R_FreeRawImage(byte *pic) {
 ===============
 RE_RegisterImage2D
 
-An image made in memory (RGBA, the texels may be changed) under a name, for
+An image made in memory (RGBA or alpha only) under a name, for
 the UI's baked text faces, shapes and pictures (the Competitive HUD and the
 Reloaded menus). Made again under the same name, its texels and size are
 replaced; a draw of this frame made before keeps the old texels (the texture
@@ -3335,12 +3338,12 @@ would be. Each is a texture of its own (renderervk packs them into a 2D
 atlas: not here)
 ===============
 */
-qhandle_t RE_RegisterImage2D(const char *name, byte *rgba, int width, int height)
+static qhandle_t R_RegisterImage2D(const char *name, const byte *pixels, int width, int height, int format)
 {
 	char	fileName[MAX_QPATH];
 	image_t	*image;
 
-	if (!name || !name[0] || !rgba || width <= 0 || height <= 0) {
+	if (!name || !name[0] || !pixels || width <= 0 || height <= 0) {
 		return 0;
 	}
 	if (width > glConfig.maxTextureSize || height > glConfig.maxTextureSize) {
@@ -3370,7 +3373,7 @@ qhandle_t RE_RegisterImage2D(const char *name, byte *rgba, int width, int height
 		R_SelectTexture(image->TMU);
 	}
 	R_Bind(image);
-	mbTexImage2D(MB_TEXTURE_2D, 0, MB_RGBA8, width, height, 0, MB_RGBA, MB_UNSIGNED_BYTE, rgba);
+	mbTexImage2D(MB_TEXTURE_2D, 0, format, width, height, 0, MB_RGBA, MB_UNSIGNED_BYTE, pixels);
 	mbTexParameterf(MB_TEXTURE_2D, MB_TEXTURE_MIN_FILTER, MB_LINEAR);
 	mbTexParameterf(MB_TEXTURE_2D, MB_TEXTURE_MAG_FILTER, MB_LINEAR);
 	mbBindTexture(MB_TEXTURE_2D, 0);
@@ -3382,18 +3385,27 @@ qhandle_t RE_RegisterImage2D(const char *name, byte *rgba, int width, int height
 	image->width = image->uploadWidth = width;
 	image->height = image->uploadHeight = height;
 	image->numMipmaps = 0;
-	image->internalFormat = MB_RGBA8;
-	image->bytesUsed = width * height * 4;
+	image->internalFormat = format;
+	image->bytesUsed = width * height * (format == MB_ALPHA8 ? 1 : 4);
 	image->r_sequence = -1;
 	return RE_RegisterShaderNoMip(name);
+}
+
+qhandle_t RE_RegisterImage2D(const char *name, byte *rgba, int width, int height)
+{
+	return R_RegisterImage2D(name, rgba, width, height, MB_RGBA8);
+}
+
+qhandle_t RE_RegisterMask2D(const char *name, const byte *alpha, int width, int height)
+{
+	return R_RegisterImage2D(name, alpha, width, height, MB_ALPHA8);
 }
 
 /*
 ===============
 RE_RegisterTexture2D
 
-RE_RegisterImage2D's image as a texture of its own (the zoom overlays'
-masks). Every RegisterImage2D image is one here, so the same
+Every RegisterImage2D image is a texture of its own here.
 ===============
 */
 qhandle_t RE_RegisterTexture2D(const char *name, byte *rgba, int width, int height)
