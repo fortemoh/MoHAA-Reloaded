@@ -288,6 +288,8 @@ void ExplosionAttack
 	bool			hurtOwnerOnly = false
 );
 
+Vector BulletSpread(const Vector& right, const Vector& up, const Vector& spread);
+
 float BulletAttack
 	(
 	Vector   start,

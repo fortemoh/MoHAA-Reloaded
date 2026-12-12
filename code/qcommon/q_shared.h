@@ -824,7 +824,6 @@ float	Q_crandom( int *seed );
 #define random2()	((rand () & 0x7fff) * (1.0 / ((float)0x7fff)))
 #define crandom()	(2.0 * (random() - 0.5))
 
-float grandom( void );
 float erandom( float mean );
 
 #define AnglesToMat AnglesToAxis
