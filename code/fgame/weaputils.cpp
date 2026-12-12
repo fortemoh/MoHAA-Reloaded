@@ -2190,6 +2190,15 @@ void BulletAttack_Stat(Entity *owner, Entity *target, trace_t *trace, Weapon *we
     }
 }
 
+Vector BulletSpread(const Vector& right, const Vector& up, const Vector& spread)
+{
+    // Sample the inner 99% of the Gaussian by radius before scaling each axis.
+    const float radius = sqrtf(-2.0f * log1pf(-0.99f * random()));
+    const float angle  = 2.0 * M_PI * random();
+
+    return right * (radius * cosf(angle) * spread.x) + up * (radius * sinf(angle) * spread.y);
+}
+
 float BulletAttack(
     Vector  start,
     Vector  vBarrel,
@@ -2263,10 +2272,7 @@ float BulletAttack(
     for (i = 0; i < count; i++) {
         trace_t tracethrough;
 
-        vTraceEnd = start + (dir * range) + (right * grandom() * spread.x) + (up * grandom() * spread.y);
-
-        vDir = vTraceEnd - start;
-
+        vDir = dir * range + BulletSpread(right, up, spread);
         VectorNormalizeFast(vDir);
 
         iContinueCount = 0;
@@ -2788,9 +2794,7 @@ void FakeBulletAttack(
     }
 
     for (i = 0; i < count; i++) {
-        vTraceEnd = start + (dir * range) + (right * grandom() * spread.x) + (up * grandom() * spread.y);
-
-        vDir = vTraceEnd - start;
+        vDir = dir * range + BulletSpread(right, up, spread);
         VectorNormalize(vDir);
         vTraceEnd = start + vDir * 9216.0f;
 

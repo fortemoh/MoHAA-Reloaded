@@ -2356,8 +2356,7 @@ void ScriptSimpleStrafingGunfire::GunFire(Event *ev)
     VectorToAngles(dir, horzAngles);
     AngleVectors(horzAngles, NULL, right, up);
 
-    dir = dir * range + right * grandom() * spread.x;
-    dir += up * grandom() * spread.y;
+    dir = dir * range + BulletSpread(right, up, spread);
     dir.normalize();
 
     ProjectileAttack(origin, dir, this, projectileModel, 1, 0, NULL);
@@ -2420,8 +2419,7 @@ void ScriptAimedStrafingGunfire::GunFire(Event *ev)
     VectorToAngles(dir, horzAngles);
     AngleVectors(horzAngles, NULL, right, up);
 
-    dir = dir * range + right * grandom() * spread.x;
-    dir += up * grandom() * spread.y;
+    dir = dir * range + BulletSpread(right, up, spread);
     dir.normalize();
 
     ProjectileAttack(origin, dir, this, projectileModel, 1, 0, NULL);
